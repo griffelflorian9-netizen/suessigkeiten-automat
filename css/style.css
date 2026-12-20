@@ -14,7 +14,26 @@ body {
 .kopf {
   background: #b3261e;
   color: #ffffff;
-  padding: 16px 20px;
+  padding: 12px 12px 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.kopf-knopf {
+  font: inherit;
+  font-size: 1.3rem;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  cursor: pointer;
 }
 
 .kopf h1 {
@@ -24,6 +43,7 @@ body {
 
 .inhalt {
   padding: 20px;
+  padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
   max-width: 700px;
   margin: 0 auto;
 }
@@ -173,4 +193,113 @@ body {
 .klein {
   font-size: 0.85rem;
   color: #6b5a48;
+}
+
+/* ---------- Karten und Listen ---------- */
+.karte {
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.karte h2 {
+  margin: 0 0 10px;
+  font-size: 1.2rem;
+  color: #b3261e;
+}
+
+.karte p {
+  margin: 0 0 10px;
+}
+
+.punkteliste {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+.punkteliste li {
+  margin-bottom: 4px;
+}
+
+.karte .hinweis {
+  padding: 10px 12px;
+  background: #f6f1ea;
+}
+
+.knopf-gross {
+  display: block;
+  width: 100%;
+  text-align: center;
+  text-decoration: none;
+  font-size: 1.2rem;
+  padding: 20px;
+}
+
+/* ---------- Untere Menüleiste ---------- */
+.nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: #ffffff;
+  border-top: 1px solid #d9cfc2;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 6px 2px;
+  font-size: 0.75rem;
+  color: #6b5a48;
+  text-decoration: none;
+}
+
+.nav-symbol {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.nav a.aktiv {
+  color: #b3261e;
+  font-weight: 700;
+  background: #fbeceb;
+}
+
+/* ---------- Menü "Mehr" ---------- */
+.menueliste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menuepunkt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 16px;
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 14px;
+  color: #2b2118;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.menuepunkt:active {
+  background: #efe6da;
+}
+
+.menue-symbol {
+  font-size: 1.6rem;
 }

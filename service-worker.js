@@ -2,7 +2,7 @@
 // WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen
 // (und in js/app.js die APP_VERSION gleich mitändern)!
 // Sonst zeigt das Handy weiterhin die alte Version.
-const VERSION = "v4";
+const VERSION = "v5";
 const CACHE_NAME = "suessigkeiten-automat-" + VERSION;
 
 // Alle Dateien, die offline verfügbar sein müssen.
@@ -14,6 +14,17 @@ const DATEIEN = [
   "./js/db.js",
   "./js/pin.js",
   "./js/pin-ui.js",
+  "./js/router.js",
+  "./js/screens/cockpit.js",
+  "./js/screens/besuch.js",
+  "./js/screens/faecher.js",
+  "./js/screens/produkte.js",
+  "./js/screens/lager.js",
+  "./js/screens/protokoll.js",
+  "./js/screens/auswertung.js",
+  "./js/screens/aenderungen.js",
+  "./js/screens/einstellungen.js",
+  "./js/screens/mehr.js",
   "./lib/dexie.min.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#b3261e">
   <title>Süßigkeiten-Automat</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -12,24 +12,21 @@
 </head>
 <body>
   <header class="kopf">
-    <h1>Süßigkeiten-Automat</h1>
+    <h1 id="kopf-titel">Süßigkeiten-Automat</h1>
+    <button type="button" id="knopf-sperren" class="kopf-knopf" aria-label="App sperren">🔒</button>
   </header>
 
-  <main class="inhalt">
-    <p>Die App läuft. 🎉</p>
-    <p id="datum-anzeige"></p>
-    <p id="js-status" class="hinweis">JavaScript wurde noch nicht geladen.</p>
-    <p id="offline-status" class="hinweis">Offline-Modus: wird geprüft ...</p>
-    <p id="db-status" class="hinweis">Datenbank: wird geprüft ...</p>
-    <p id="speicher-status" class="hinweis">Dauerhafter Speicher: wird geprüft ...</p>
+  <!-- Hier zeichnet die App den jeweils gewählten Bildschirm hinein. -->
+  <main id="inhalt" class="inhalt"></main>
 
-    <p class="klein" id="version-anzeige"></p>
-
-    <div class="knopfreihe">
-      <button type="button" id="knopf-sperren" class="knopf">Jetzt sperren</button>
-      <button type="button" id="knopf-pin-aendern" class="knopf knopf-hell">PIN ändern</button>
-    </div>
-  </main>
+  <!-- Untere Menüleiste -->
+  <nav id="nav" class="nav" aria-label="Hauptmenü">
+    <a href="#cockpit" data-bereich="cockpit"><span class="nav-symbol">🏠</span><span>Cockpit</span></a>
+    <a href="#besuch" data-bereich="besuch"><span class="nav-symbol">🍬</span><span>Besuch</span></a>
+    <a href="#faecher" data-bereich="faecher"><span class="nav-symbol">🗄️</span><span>Fächer</span></a>
+    <a href="#produkte" data-bereich="produkte"><span class="nav-symbol">📦</span><span>Produkte</span></a>
+    <a href="#mehr" data-bereich="mehr"><span class="nav-symbol">☰</span><span>Mehr</span></a>
+  </nav>
 
   <!-- PIN-Sperre: liegt über der ganzen App. Sie ist am Anfang sichtbar und wird nach der Prüfung versteckt. -->
   <div id="sperre" class="sperre">
@@ -61,6 +58,17 @@
   <script src="js/db.js"></script>
   <script src="js/pin.js"></script>
   <script src="js/pin-ui.js"></script>
+  <script src="js/router.js"></script>
+  <script src="js/screens/cockpit.js"></script>
+  <script src="js/screens/besuch.js"></script>
+  <script src="js/screens/faecher.js"></script>
+  <script src="js/screens/produkte.js"></script>
+  <script src="js/screens/lager.js"></script>
+  <script src="js/screens/protokoll.js"></script>
+  <script src="js/screens/auswertung.js"></script>
+  <script src="js/screens/aenderungen.js"></script>
+  <script src="js/screens/einstellungen.js"></script>
+  <script src="js/screens/mehr.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
