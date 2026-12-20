@@ -1,5 +1,5 @@
 // Produkte: Liste mit Suche, Produkt anlegen und bearbeiten.
-// (Foto kommt in Schritt 8, Preishistorie in Schritt 9.)
+// Mit Foto aus der Galerie (Schritt 8). Preishistorie kommt in Schritt 9.
 
 let produktePlatz = null;
 let produkteSuche = "";
@@ -76,6 +76,7 @@ async function produkteListeFuellen(liste) {
     return a.name.localeCompare(b.name, "de");
   });
 
+  fotoAdressenAlleFreigeben();
   liste.textContent = "";
   if (gesamt === 0) {
     liste.appendChild(elementBauen("p", "hinweis", "Noch keine Produkte. Tippe oben auf „+ Neues Produkt“."));
@@ -90,16 +91,20 @@ async function produkteListeFuellen(liste) {
     const karte = elementBauen("button", "produktkarte" + (produkt.aktiv ? "" : " inaktiv"));
     karte.type = "button";
 
+    karte.appendChild(fotoBox(produkt.foto));
+    const text = elementBauen("div", "kartentext");
+
     const kopf = elementBauen("div", "produktname", produkt.name);
     if (!produkt.aktiv) kopf.appendChild(elementBauen("span", "badge", "inaktiv"));
-    karte.appendChild(kopf);
+    text.appendChild(kopf);
 
-    karte.appendChild(elementBauen("div", "klein",
+    text.appendChild(elementBauen("div", "klein",
       "Einkauf: " + euroText(produkt.einkaufspreis_aktuell) + " · Verkauf: " + euroText(produkt.verkaufspreis_aktuell)));
 
     let dritte = "Mindestbestand: " + produkt.mindestbestand;
     if (produkt.mhd_grob) dritte += " · MHD: " + datumAnzeigen(produkt.mhd_grob);
-    karte.appendChild(elementBauen("div", "klein", dritte));
+    text.appendChild(elementBauen("div", "klein", dritte));
+    karte.appendChild(text);
 
     karte.addEventListener("click", () => produkteFormularZeigen(produkt.id));
     liste.appendChild(karte);
@@ -135,6 +140,7 @@ async function produkteFormularZeigen(id) {
     }
   }
 
+  fotoAdressenAlleFreigeben();
   platz.textContent = "";
   const karte = elementBauen("section", "karte");
   karte.appendChild(elementBauen("h2", "", produkt ? "Produkt bearbeiten" : "Neues Produkt"));
@@ -145,6 +151,84 @@ async function produkteFormularZeigen(id) {
   name.autocomplete = "off";
   name.value = produkt ? produkt.name : "";
   karte.appendChild(feldBauen("Name", name));
+
+  // ----- Foto -----
+  // neuesFoto: undefined = nichts geändert, Blob = neues Foto gewählt, null = Foto entfernen
+  let neuesFoto;
+  let fotoArbeit = Promise.resolve();
+  let vorschauAdresse = null;
+
+  const fotoFeld = elementBauen("div", "feld");
+  fotoFeld.appendChild(elementBauen("div", "feld-titel", "Foto (freiwillig)"));
+  const vorschau = elementBauen("div", "foto-vorschau");
+  fotoFeld.appendChild(vorschau);
+
+  const dateiWahl = elementBauen("input");
+  dateiWahl.type = "file";
+  dateiWahl.accept = "image/*";
+  dateiWahl.hidden = true;
+  fotoFeld.appendChild(dateiWahl);
+
+  const fotoReihe = elementBauen("div", "knopfreihe knopfreihe-eng");
+  const waehlen = elementBauen("button", "knopf knopf-hell knopf-klein", "Foto aus Galerie wählen");
+  waehlen.type = "button";
+  const entfernen = elementBauen("button", "knopf knopf-hell knopf-klein", "Foto entfernen");
+  entfernen.type = "button";
+  fotoReihe.appendChild(waehlen);
+  fotoReihe.appendChild(entfernen);
+  fotoFeld.appendChild(fotoReihe);
+
+  const fotoFehler = elementBauen("p", "meldung");
+  fotoFehler.setAttribute("role", "alert");
+  fotoFeld.appendChild(fotoFehler);
+  karte.appendChild(fotoFeld);
+
+  function aktuellesFoto() {
+    if (neuesFoto !== undefined) return neuesFoto;
+    return produkt ? produkt.foto : null;
+  }
+
+  function vorschauZeichnen() {
+    if (vorschauAdresse) {
+      fotoAdresseFreigeben(vorschauAdresse);
+      vorschauAdresse = null;
+    }
+    vorschau.textContent = "";
+    const foto = aktuellesFoto();
+    if (foto) {
+      vorschauAdresse = fotoAdresse(foto);
+      const bild = elementBauen("img");
+      bild.src = vorschauAdresse;
+      bild.alt = "Vorschau des Produktfotos";
+      vorschau.appendChild(bild);
+    } else {
+      vorschau.textContent = "🍬";
+    }
+    entfernen.hidden = !foto;
+    waehlen.textContent = foto ? "Anderes Foto wählen" : "Foto aus Galerie wählen";
+  }
+
+  waehlen.addEventListener("click", () => dateiWahl.click());
+  entfernen.addEventListener("click", () => {
+    neuesFoto = null;
+    fotoFehler.textContent = "";
+    vorschauZeichnen();
+  });
+  dateiWahl.addEventListener("change", () => {
+    const datei = dateiWahl.files && dateiWahl.files[0];
+    if (!datei) return;
+    fotoFehler.textContent = "";
+    fotoArbeit = (async () => {
+      try {
+        neuesFoto = await fotoVerkleinern(datei);
+        vorschauZeichnen();
+      } catch (fehlerObjekt) {
+        fotoFehler.textContent = fehlerObjekt.message;
+      }
+      dateiWahl.value = "";   // damit man dasselbe Bild später noch einmal wählen kann
+    })();
+  });
+  vorschauZeichnen();
 
   const einkauf = elementBauen("input", "eingabe");
   einkauf.type = "text";
@@ -204,12 +288,14 @@ async function produkteFormularZeigen(id) {
 
   speichern.addEventListener("click", async () => {
     fehler.textContent = "";
+    await fotoArbeit;   // falls ein Foto gerade noch verkleinert wird
     const pruefung = await produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, mhd);
     if (pruefung.fehler) {
       fehler.textContent = pruefung.fehler;
       return;
     }
     const werte = pruefung.werte;
+    if (neuesFoto !== undefined) werte.foto = neuesFoto;
 
     if (werte.verkaufspreis_aktuell < werte.einkaufspreis_aktuell) {
       const weiter = confirm(
@@ -226,7 +312,7 @@ async function produkteFormularZeigen(id) {
         await db.produkte.update(produkt.id, werte);
       } else {
         werte.aktiv = true;
-        werte.foto = null;
+        if (werte.foto === undefined) werte.foto = null;
         await db.produkte.add(werte);
       }
       produkteMeldung = "„" + werte.name + "“ wurde gespeichert. ✅";
