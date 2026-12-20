@@ -493,3 +493,120 @@ body {
   text-align: right;
   min-width: 5.5em;
 }
+
+/* ---------- Fächer-Übersicht ---------- */
+.faecherraster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.fachkarte {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 14px;
+  padding: 12px;
+  color: #2b2118;
+  cursor: pointer;
+}
+
+.fachkarte:active {
+  background: #efe6da;
+}
+
+.fachkarte.leer {
+  background: transparent;
+  border-style: dashed;
+  color: #6b5a48;
+}
+
+.fachkarte.knapp {
+  border-color: #c62828;
+  border-width: 2px;
+}
+
+.fachkarte .kartenbild {
+  flex: none;
+  width: 100%;
+  height: 84px;
+}
+
+.fach-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: #b3261e;
+}
+
+.fachkarte .produktname {
+  overflow-wrap: anywhere;
+}
+
+.fach-zahl {
+  font-size: 0.9rem;
+}
+
+.fach-warnung {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.badge-rot {
+  background: #c62828;
+  color: #ffffff;
+  margin-left: 0;
+}
+
+.balken {
+  height: 12px;
+  border-radius: 6px;
+  background: #efe6da;
+  overflow: hidden;
+}
+
+.balken-fuellung {
+  height: 100%;
+  border-radius: 6px;
+  background: #2e7d32;
+}
+
+.fachkarte.knapp .balken-fuellung {
+  background: #c62828;
+}
+
+/* ---------- Belegungs-Historie ---------- */
+.belegungen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.belegungen li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #efe6da;
+}
+
+.belegungen li:last-child {
+  border-bottom: none;
+}
+
+.belegung-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.belegung-zeit {
+  color: #6b5a48;
+  font-size: 0.9rem;
+}
