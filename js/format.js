@@ -1,0 +1,39 @@
+// Kleine Hilfsfunktionen für Euro, Zahlen und Datum (deutsches Format).
+
+// Liest eine Zahl aus einem Text. Erlaubt Komma oder Punkt als Dezimalzeichen, z. B. "1,5" oder "1.50".
+// Gibt die Zahl zurück oder null, wenn der Text keine gültige (nicht negative) Zahl ist
+// oder mehr Nachkommastellen hat als erlaubt.
+function zahlAusText(text, maxStellen) {
+  if (maxStellen === undefined) maxStellen = 2;
+  let t = String(text).replace(/€/g, "").replace(/\s/g, "");
+  if (t === "") return null;
+  if (t.includes(",") && t.includes(".")) {
+    t = t.replace(/\./g, "").replace(",", ".");   // "1.234,50" -> "1234.50"
+  } else if (t.includes(",")) {
+    t = t.replace(",", ".");
+  }
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const teile = t.split(".");
+  if (teile[1] && teile[1].length > maxStellen) return null;
+  return Number(t);
+}
+
+// Zahl als Euro-Text, z. B. 0.5 -> "0,50 €"
+const euroFormat = new Intl.NumberFormat("de-DE", {
+  style: "currency",
+  currency: "EUR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4
+});
+
+function euroText(zahl) {
+  return euroFormat.format(zahl);
+}
+
+// Datum "2026-12-20" -> "20.12.2026" (Spezifikation: TT.MM.JJJJ)
+function datumAnzeigen(isoDatum) {
+  if (!isoDatum) return "";
+  const teile = String(isoDatum).slice(0, 10).split("-");
+  if (teile.length !== 3) return String(isoDatum);
+  return teile[2] + "." + teile[1] + "." + teile[0];
+}

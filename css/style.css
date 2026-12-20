@@ -303,3 +303,94 @@ body {
 .menue-symbol {
   font-size: 1.6rem;
 }
+
+/* ---------- Formulare und Produktliste ---------- */
+.eingabe {
+  font: inherit;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #c9bcab;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #2b2118;
+  margin-bottom: 14px;
+}
+
+.eingabe:focus {
+  outline: 3px solid #f0b7b3;
+  border-color: #b3261e;
+}
+
+.suchfeld {
+  margin-top: 14px;
+}
+
+.feld label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.feld .hilfe {
+  margin: -8px 0 14px;
+}
+
+.checkzeile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.checkzeile input {
+  width: 24px;
+  height: 24px;
+}
+
+.produktkarte {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 14px;
+  padding: 12px 16px;
+  color: #2b2118;
+  cursor: pointer;
+}
+
+.produktkarte:active {
+  background: #efe6da;
+}
+
+.produktkarte.inaktiv {
+  opacity: 0.6;
+}
+
+.produktname {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: #d9cfc2;
+  color: #2b2118;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.meldung-ok {
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  background: #e6f4ea;
+  border: 1px solid #b7dfc1;
+  border-radius: 10px;
+  color: #1e5a2e;
+  font-weight: 600;
+}
