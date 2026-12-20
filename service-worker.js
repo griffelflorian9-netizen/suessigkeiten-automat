@@ -1,13 +1,14 @@
 // Service Worker: speichert alle App-Dateien auf dem Gerät, damit die App offline läuft.
-// WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen!
+// WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen
+// (und in js/app.js die APP_VERSION gleich mitändern)!
 // Sonst zeigt das Handy weiterhin die alte Version.
-const VERSION = "v3";
+const VERSION = "v4";
 const CACHE_NAME = "suessigkeiten-automat-" + VERSION;
 
 // Alle Dateien, die offline verfügbar sein müssen.
+// Die Startseite heißt "./" (nicht "./index.html"), weil der Server index.html automatisch auf "/" umleitet.
 const DATEIEN = [
   "./",
-  "./index.html",
   "./css/style.css",
   "./js/app.js",
   "./js/db.js",
@@ -20,10 +21,26 @@ const DATEIEN = [
   "./icons/icon-maskable-512.png"
 ];
 
+// Holt eine Datei frisch aus dem Netz. Weitergeleitete Antworten werden "bereinigt",
+// denn der Browser verweigert es, eine weitergeleitete Antwort als Seite anzuzeigen.
+async function sauberHolen(adresse) {
+  const antwort = await fetch(adresse, { cache: "reload" });
+  if (!antwort.ok) {
+    throw new Error("Konnte " + adresse + " nicht laden (" + antwort.status + ")");
+  }
+  if (antwort.redirected) {
+    const inhalt = await antwort.blob();
+    return new Response(inhalt, { status: 200, statusText: "OK", headers: antwort.headers });
+  }
+  return antwort;
+}
+
 // Beim Installieren: alle Dateien in den Speicher legen.
 self.addEventListener("install", (ereignis) => {
   ereignis.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(DATEIEN))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(DATEIEN.map(async (adresse) => cache.put(adresse, await sauberHolen(adresse))))
+    )
   );
   self.skipWaiting();
 });
@@ -45,6 +62,15 @@ self.addEventListener("activate", (ereignis) => {
 // Bei jeder Anfrage: erst im Speicher nachsehen, sonst aus dem Netz holen.
 self.addEventListener("fetch", (ereignis) => {
   if (ereignis.request.method !== "GET") return;
+
+  // Seitenaufrufe (egal ob "/" oder "/index.html") bekommen immer die gespeicherte Startseite.
+  if (ereignis.request.mode === "navigate") {
+    ereignis.respondWith(
+      caches.match("./").then((treffer) => treffer || fetch(ereignis.request))
+    );
+    return;
+  }
+
   ereignis.respondWith(
     caches.match(ereignis.request).then((treffer) => treffer || fetch(ereignis.request))
   );

@@ -9,6 +9,10 @@ function heuteAlsText() {
   return tag + "." + monat + "." + jahr;
 }
 
+// Muss mit VERSION in service-worker.js übereinstimmen.
+const APP_VERSION = "v4";
+document.getElementById("version-anzeige").textContent = "App-Version: " + APP_VERSION;
+
 document.getElementById("datum-anzeige").textContent = "Heute ist der " + heuteAlsText() + ".";
 document.getElementById("js-status").textContent = "JavaScript funktioniert. ✅";
 

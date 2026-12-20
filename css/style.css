@@ -169,3 +169,8 @@ body {
 .link[hidden] {
   display: none;
 }
+
+.klein {
+  font-size: 0.85rem;
+  color: #6b5a48;
+}
