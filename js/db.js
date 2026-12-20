@@ -74,6 +74,49 @@ async function dbStarten() {
       await db.einstellungen.add({ schluessel: schluessel, wert: STANDARD_EINSTELLUNGEN[schluessel] });
     }
   }
+
+  // Produkte aus früheren App-Versionen bekommen ihren ersten Preishistorie-Eintrag nachträglich.
+  await preishistorieNachziehen();
+}
+
+// ---------- Preishistorie ----------
+// Jeder Eintrag: produkt_id, art ("Einkauf" oder "Verkauf"), preis, gueltig_ab (Datum "JJJJ-MM-TT").
+// Der aktuelle Preis steht zusätzlich im Produkt selbst (einkaufspreis_aktuell, verkaufspreis_aktuell).
+
+// Legt für Produkte ohne Eintrag den ersten Eintrag an (Datum = Tag, an dem das Produkt angelegt wurde).
+// Kann gefahrlos mehrfach laufen: Es entsteht nichts doppelt.
+async function preishistorieNachziehen() {
+  const produkte = await db.produkte.toArray();
+  const historie = await db.preishistorie.toArray();
+  for (const produkt of produkte) {
+    if (produkt.name === "__TEST__") continue;
+    const paare = [
+      ["Einkauf", produkt.einkaufspreis_aktuell],
+      ["Verkauf", produkt.verkaufspreis_aktuell]
+    ];
+    for (const paar of paare) {
+      const art = paar[0];
+      const preis = paar[1];
+      if (typeof preis !== "number") continue;
+      const schonDa = historie.some((h) => h.produkt_id === produkt.id && h.art === art);
+      if (!schonDa) {
+        const seit = datumAlsIso(new Date(produkt.angelegt_am || Date.now()));
+        await db.preishistorie.add({ produkt_id: produkt.id, art: art, preis: preis, gueltig_ab: seit });
+      }
+    }
+  }
+}
+
+// Trägt einen neuen Preis ein. Gibt es für diesen Tag schon einen Eintrag (gleiche Art), wird er korrigiert
+// statt einen zweiten anzulegen.
+async function preisEintragen(produktId, art, preis, gueltigAb) {
+  const vorhandene = await db.preishistorie.where("produkt_id").equals(produktId).toArray();
+  const gleicherTag = vorhandene.find((e) => e.art === art && e.gueltig_ab === gueltigAb);
+  if (gleicherTag) {
+    await db.preishistorie.update(gleicherTag.id, { preis: preis });
+  } else {
+    await db.preishistorie.add({ produkt_id: produktId, art: art, preis: preis, gueltig_ab: gueltigAb });
+  }
 }
 
 // Einstellung lesen und schreiben

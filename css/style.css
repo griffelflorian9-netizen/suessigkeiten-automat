@@ -464,3 +464,32 @@ body {
 [hidden] {
   display: none !important;
 }
+
+/* ---------- Preishistorie ---------- */
+.historie {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.historie li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #efe6da;
+}
+
+.historie li:last-child {
+  border-bottom: none;
+}
+
+.historie-art {
+  color: #6b5a48;
+}
+
+.historie-preis {
+  font-weight: 700;
+  text-align: right;
+  min-width: 5.5em;
+}

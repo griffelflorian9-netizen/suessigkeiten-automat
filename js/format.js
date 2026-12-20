@@ -37,3 +37,15 @@ function datumAnzeigen(isoDatum) {
   if (teile.length !== 3) return String(isoDatum);
   return teile[2] + "." + teile[1] + "." + teile[0];
 }
+
+// Datum (Date-Objekt) als "2026-12-20" in der Ortszeit des Geräts
+function datumAlsIso(datum) {
+  const monat = String(datum.getMonth() + 1).padStart(2, "0");
+  const tag = String(datum.getDate()).padStart(2, "0");
+  return datum.getFullYear() + "-" + monat + "-" + tag;
+}
+
+// Heutiges Datum als "2026-12-20"
+function heuteAlsIso() {
+  return datumAlsIso(new Date());
+}

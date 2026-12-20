@@ -1,5 +1,5 @@
 // Produkte: Liste mit Suche, Produkt anlegen und bearbeiten.
-// Mit Foto aus der Galerie (Schritt 8). Preishistorie kommt in Schritt 9.
+// Mit Foto aus der Galerie (Schritt 8). Mit Preishistorie (Schritt 9).
 
 let produktePlatz = null;
 let produkteSuche = "";
@@ -246,6 +246,28 @@ async function produkteFormularZeigen(id) {
   verkauf.value = produkt ? String(produkt.verkaufspreis_aktuell).replace(".", ",") : "";
   karte.appendChild(feldBauen("Verkaufspreis im Automaten (€)", verkauf));
 
+  // Datum für eine Preisänderung: erscheint nur beim Bearbeiten, sobald ein Preis geändert wurde.
+  const abDatum = elementBauen("input", "eingabe");
+  abDatum.type = "date";
+  abDatum.value = heuteAlsIso();
+  abDatum.max = heuteAlsIso();
+  const abFeld = feldBauen("Neuer Preis gilt ab", abDatum,
+    "Du hast einen Preis geändert. Ab welchem Tag gilt der neue Preis? Normalerweise ist das heute.");
+  abFeld.hidden = true;
+  karte.appendChild(abFeld);
+
+  function preisAenderungPruefen() {
+    if (!produkt) return;
+    const e = zahlAusText(einkauf.value, 4);
+    const v = zahlAusText(verkauf.value, 2);
+    const geaendert =
+      (e !== null && e !== produkt.einkaufspreis_aktuell) ||
+      (v !== null && v !== produkt.verkaufspreis_aktuell);
+    abFeld.hidden = !geaendert;
+  }
+  einkauf.addEventListener("input", preisAenderungPruefen);
+  verkauf.addEventListener("input", preisAenderungPruefen);
+
   const mindest = elementBauen("input", "eingabe");
   mindest.type = "text";
   mindest.inputMode = "numeric";
@@ -283,13 +305,14 @@ async function produkteFormularZeigen(id) {
   reihe.appendChild(abbrechen);
   karte.appendChild(reihe);
   platz.appendChild(karte);
+  if (produkt) produkteHistorieAnzeigen(platz, produkt.id);
 
   abbrechen.addEventListener("click", () => produkteListeZeigen());
 
   speichern.addEventListener("click", async () => {
     fehler.textContent = "";
     await fotoArbeit;   // falls ein Foto gerade noch verkleinert wird
-    const pruefung = await produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, mhd);
+    const pruefung = await produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, mhd, abDatum);
     if (pruefung.fehler) {
       fehler.textContent = pruefung.fehler;
       return;
@@ -309,11 +332,24 @@ async function produkteFormularZeigen(id) {
     try {
       if (produkt) {
         werte.aktiv = aktiv.checked;
-        await db.produkte.update(produkt.id, werte);
+        // Produkt und Preishistorie werden zusammen gespeichert (ganz oder gar nicht).
+        await db.transaction("rw", db.produkte, db.preishistorie, async () => {
+          await db.produkte.update(produkt.id, werte);
+          for (const aenderung of pruefung.preisAenderungen) {
+            await preisEintragen(produkt.id, aenderung.art, aenderung.preis, pruefung.gueltigAb);
+          }
+        });
       } else {
         werte.aktiv = true;
         if (werte.foto === undefined) werte.foto = null;
-        await db.produkte.add(werte);
+        const heute = heuteAlsIso();
+        await db.transaction("rw", db.produkte, db.preishistorie, async () => {
+          const neueId = await db.produkte.add(werte);
+          await db.preishistorie.bulkAdd([
+            { produkt_id: neueId, art: "Einkauf", preis: werte.einkaufspreis_aktuell, gueltig_ab: heute },
+            { produkt_id: neueId, art: "Verkauf", preis: werte.verkaufspreis_aktuell, gueltig_ab: heute }
+          ]);
+        });
       }
       produkteMeldung = "„" + werte.name + "“ wurde gespeichert. ✅";
       produkteListeZeigen();
@@ -325,7 +361,7 @@ async function produkteFormularZeigen(id) {
 }
 
 // Prüft die Eingaben. Gibt entweder { fehler: "Text" } oder { werte: {...} } zurück.
-async function produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, mhd) {
+async function produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, mhd, abDatum) {
   const nameText = name.value.trim().replace(/\s+/g, " ");
   if (nameText === "") return { fehler: "Bitte gib einen Namen ein." };
 
@@ -361,7 +397,41 @@ async function produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, 
     mhdWert = mhd.value;
   }
 
+  // Preisänderungen (nur beim Bearbeiten): Welche Preise sind neu, und ab wann gelten sie?
+  const preisAenderungen = [];
+  let gueltigAb = heuteAlsIso();
+  if (produkt) {
+    if (einkaufsPreis !== produkt.einkaufspreis_aktuell) preisAenderungen.push({ art: "Einkauf", preis: einkaufsPreis });
+    if (verkaufsPreis !== produkt.verkaufspreis_aktuell) preisAenderungen.push({ art: "Verkauf", preis: verkaufsPreis });
+  }
+  if (preisAenderungen.length > 0) {
+    gueltigAb = abDatum.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(gueltigAb) || isNaN(new Date(gueltigAb).getTime())) {
+      return { fehler: "Bitte gib an, ab welchem Tag der neue Preis gilt." };
+    }
+    if (gueltigAb > heuteAlsIso()) {
+      return { fehler: "Das Datum für den neuen Preis darf nicht in der Zukunft liegen." };
+    }
+    const eintraege = await db.preishistorie.where("produkt_id").equals(produkt.id).toArray();
+    const preisWort = { Einkauf: "Einkaufspreis", Verkauf: "Verkaufspreis" };
+    for (const aenderung of preisAenderungen) {
+      const letzter = eintraege
+        .filter((e) => e.art === aenderung.art)
+        .map((e) => e.gueltig_ab)
+        .sort()
+        .pop();
+      if (letzter && gueltigAb < letzter) {
+        return {
+          fehler: "Der letzte " + preisWort[aenderung.art] + " gilt seit dem " + datumAnzeigen(letzter) +
+            ". Das neue Datum darf nicht davor liegen."
+        };
+      }
+    }
+  }
+
   return {
+    preisAenderungen: preisAenderungen,
+    gueltigAb: gueltigAb,
     werte: {
       name: nameText,
       einkaufspreis_aktuell: einkaufsPreis,
@@ -370,4 +440,34 @@ async function produkteEingabePruefen(produkt, name, einkauf, verkauf, mindest, 
       mhd_grob: mhdWert
     }
   };
+}
+
+// Zeigt unter dem Formular alle bisherigen Preise mit Datum (neueste zuerst).
+async function produkteHistorieAnzeigen(platz, produktId) {
+  const karte = elementBauen("section", "karte");
+  karte.appendChild(elementBauen("h2", "", "Preishistorie"));
+  let eintraege = [];
+  try {
+    eintraege = await db.preishistorie.where("produkt_id").equals(produktId).toArray();
+  } catch (fehler) {
+    karte.appendChild(elementBauen("p", "hinweis", "Die Preishistorie konnte nicht geladen werden: " + fehler.message));
+  }
+  eintraege.sort((a, b) => {
+    if (a.gueltig_ab !== b.gueltig_ab) return a.gueltig_ab < b.gueltig_ab ? 1 : -1;
+    return b.id - a.id;
+  });
+  if (eintraege.length === 0) {
+    karte.appendChild(elementBauen("p", "klein", "Noch keine Einträge."));
+  } else {
+    const liste = elementBauen("ul", "historie");
+    eintraege.forEach((e) => {
+      const zeile = elementBauen("li");
+      zeile.appendChild(elementBauen("span", "historie-datum", "ab " + datumAnzeigen(e.gueltig_ab)));
+      zeile.appendChild(elementBauen("span", "historie-art", e.art));
+      zeile.appendChild(elementBauen("span", "historie-preis", euroText(e.preis)));
+      liste.appendChild(zeile);
+    });
+    karte.appendChild(liste);
+  }
+  if (platz.isConnected) platz.appendChild(karte);
 }
