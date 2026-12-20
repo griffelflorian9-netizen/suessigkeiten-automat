@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tests – Süßigkeiten-Automat</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; padding: 20px; background: #f6f1ea; color: #2b2118; }
+    h1 { margin-top: 0; font-size: 1.4rem; }
+    .ergebnis { padding: 14px 18px; border-radius: 12px; font-weight: 700; font-size: 1.1rem; margin-bottom: 16px; }
+    .ergebnis.gut { background: #e6f4ea; color: #1e5a2e; border: 1px solid #b7dfc1; }
+    .ergebnis.schlecht { background: #fdeceb; color: #8c1d18; border: 1px solid #f0b7b3; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { background: #ffffff; border: 1px solid #d9cfc2; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; }
+    li.ok::before { content: "✅ "; }
+    li.fehler { border-color: #c62828; }
+    li.fehler::before { content: "❌ "; }
+    .grund { color: #8c1d18; font-size: 0.9rem; margin-top: 4px; }
+    a { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <h1>Tests der Rechenfunktionen</h1>
+  <div id="ergebnis" class="ergebnis">Tests laufen ...</div>
+  <ul id="liste"></ul>
+  <p><a href="./">Zurück zur App</a></p>
+
+  <script src="js/analytics.js"></script>
+  <script src="tests/analytics-tests.js"></script>
+  <script>
+    (function () {
+      const liste = document.getElementById("liste");
+      let bestanden = 0;
+      ANALYTICS_TESTS.forEach(function (test) {
+        const punkt = document.createElement("li");
+        punkt.textContent = test.name;
+        try {
+          test.lauf();
+          punkt.className = "ok";
+          bestanden++;
+        } catch (fehler) {
+          punkt.className = "fehler";
+          const grund = document.createElement("div");
+          grund.className = "grund";
+          grund.textContent = fehler.message;
+          punkt.appendChild(grund);
+        }
+        liste.appendChild(punkt);
+      });
+      const ergebnis = document.getElementById("ergebnis");
+      const gesamt = ANALYTICS_TESTS.length;
+      if (bestanden === gesamt) {
+        ergebnis.className = "ergebnis gut";
+        ergebnis.textContent = "Alle " + gesamt + " Tests bestanden.";
+      } else {
+        ergebnis.className = "ergebnis schlecht";
+        ergebnis.textContent = (gesamt - bestanden) + " von " + gesamt + " Tests fehlgeschlagen.";
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+// Rechenfunktionen der App (Verkauf, Umsatz, Gewinn, Kassendifferenz).
+//
+// Diese Datei enthält NUR Rechnungen. Sie greift nicht auf die Datenbank oder die Oberfläche zu.
+// Darum kann man jede Funktion einzeln testen (siehe test.html im Hauptordner).
+//
+// Datumsangaben sind immer Text im Format "JJJJ-MM-TT", z. B. "2026-12-20".
+// Geldbeträge sind Zahlen in Euro, z. B. 1.2 für 1,20 €.
+
+// ---------- Hilfsfunktionen ----------
+
+// Rundet einen Euro-Betrag auf ganze Cent (0,5 Cent und mehr wird aufgerundet, auch bei negativen Zahlen).
+function aufCentRunden(betrag) {
+  const vorzeichen = betrag < 0 ? -1 : 1;
+  return vorzeichen * Math.round((Math.abs(betrag) + 1e-9) * 100) / 100;
+}
+
+// Prüft, dass ein Wert eine ganze Zahl von 0 oder mehr ist (Stückzahl). Sonst Fehler mit deutschem Text.
+function stueckzahlPruefen(wert, name) {
+  if (typeof wert !== "number" || !Number.isInteger(wert) || wert < 0) {
+    throw new Error(name + " muss eine ganze Zahl von 0 oder mehr sein.");
+  }
+}
+
+// Text "JJJJ-MM-TT" in Tage seit 1970 umrechnen (in UTC, damit die Sommerzeit nichts verfälscht).
+function tagNummer(iso) {
+  const teile = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  if (!teile) throw new Error("Ungültiges Datum: " + iso);
+  const ms = Date.UTC(Number(teile[1]), Number(teile[2]) - 1, Number(teile[3]));
+  const kontrolle = new Date(ms);
+  if (kontrolle.getUTCMonth() !== Number(teile[2]) - 1 || kontrolle.getUTCDate() !== Number(teile[3])) {
+    throw new Error("Ungültiges Datum: " + iso);
+  }
+  return Math.round(ms / 86400000);
+}
+
+function tagNummerZuDatum(nummer) {
+  const d = new Date(nummer * 86400000);
+  const monat = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const tag = String(d.getUTCDate()).padStart(2, "0");
+  return d.getUTCFullYear() + "-" + monat + "-" + tag;
+}
+
+// ---------- Verkaufsformel (Spezifikation Abschnitt 5) ----------
+
+// Bestand im Fach direkt nach einem Besuch: gezählter Ist-Bestand plus Auffüllmenge.
+function bestandNachBesuch(istBestand, auffuellmenge) {
+  stueckzahlPruefen(istBestand, "Der Ist-Bestand");
+  stueckzahlPruefen(auffuellmenge, "Die Auffüllmenge");
+  return istBestand + auffuellmenge;
+}
+
+// Verkauf pro Fach:
+//   Verkauf = Bestand nach dem letzten Besuch − Schwund − Ist-Bestand jetzt
+// Beim allerersten Besuch gibt es keinen Besuch davor. Dann ist "bestandNachLetztemBesuch"
+// der Bestand, den du beim Einrichten des Fachs eingetragen hast.
+// Ergebnis: { verkauf: Zahl, negativ: true/false }. Ein negativer Verkauf ist nicht zulässig
+// (Zählfehler oder vergessene Auffüllung?) und muss in der Oberfläche eine Warnung auslösen.
+function verkaufBerechnen(bestandNachLetztemBesuch, schwund, istBestandJetzt) {
+  stueckzahlPruefen(bestandNachLetztemBesuch, "Der Bestand nach dem letzten Besuch");
+  stueckzahlPruefen(schwund, "Der Schwund");
+  stueckzahlPruefen(istBestandJetzt, "Der Ist-Bestand");
+  const verkauf = bestandNachLetztemBesuch - schwund - istBestandJetzt;
+  return { verkauf: verkauf, negativ: verkauf < 0 };
+}
+
+// ---------- Zeiträume und Tage ----------
+
+// Anzahl Tage zwischen zwei Daten (Besuch davor bis dieser Besuch). Gleicher Tag = 0.
+function tageZwischen(vonDatum, bisDatum) {
+  return tagNummer(bisDatum) - tagNummer(vonDatum);
+}
+
+// Die Tage, auf die der Verkauf eines Besuchszeitraums verteilt wird.
+// Ein Besuch deckt den Zeitraum seit dem vorigen Besuch ab. Verteilt wird auf die Tage NACH dem
+// vorigen Besuch bis einschließlich zum Besuchstag. Beispiel: voriger Besuch 01.12., dieser 04.12.
+// -> 02.12., 03.12., 04.12. (3 Tage). Liegen beide Besuche am selben Tag, zählt dieser eine Tag.
+function tageDesZeitraums(vorigerBesuch, dieserBesuch) {
+  const von = tagNummer(vorigerBesuch);
+  const bis = tagNummer(dieserBesuch);
+  if (bis < von) throw new Error("Der Besuch liegt vor dem vorigen Besuch.");
+  const anzahl = Math.max(1, bis - von);
+  const tage = [];
+  for (let i = anzahl - 1; i >= 0; i--) {
+    tage.push(tagNummerZuDatum(bis - i));
+  }
+  return tage;
+}
+
+// ---------- Preise ----------
+
+// Welcher Preis galt an einem bestimmten Tag? Eingabe: Preishistorie eines Produkts für EINE Art
+// (z. B. nur Verkaufspreise), Einträge mit gueltig_ab und preis. Es gilt der jüngste Eintrag, der
+// an diesem Tag oder früher begonnen hat. Gab es noch keinen, nimmt man den frühesten bekannten Preis.
+// Ohne Einträge: null.
+function preisAmTag(historie, tag) {
+  if (!historie || historie.length === 0) return null;
+  const sortiert = historie.slice().sort((a, b) => {
+    if (a.gueltig_ab !== b.gueltig_ab) return a.gueltig_ab < b.gueltig_ab ? -1 : 1;
+    return (a.id || 0) - (b.id || 0);
+  });
+  let gefunden = sortiert[0];
+  for (const eintrag of sortiert) {
+    if (eintrag.gueltig_ab <= tag) gefunden = eintrag;
+  }
+  return gefunden.preis;
+}
+
+// ---------- Umsatz, Wareneinsatz, Gewinn (Spezifikation 9.1) ----------
+
+// Wert des Verkaufs eines Besuchszeitraums, tagesgenau:
+// Die verkauften Stück werden gleichmäßig auf die Tage des Zeitraums verteilt, und jeder Tag wird mit
+// dem Preis bewertet, der an diesem Tag galt. So stimmt der Umsatz auch, wenn der Preis mitten im
+// Zeitraum geändert wurde. Ergebnis in Euro, auf Cent gerundet.
+function umsatzBerechnen(verkaufStueck, vorigerBesuch, dieserBesuch, verkaufspreisHistorie) {
+  stueckzahlPruefen(verkaufStueck, "Die Verkaufsmenge");
+  if (verkaufStueck === 0) return 0;
+  const tage = tageDesZeitraums(vorigerBesuch, dieserBesuch);
+  let preisSumme = 0;
+  for (const tag of tage) {
+    const preis = preisAmTag(verkaufspreisHistorie, tag);
+    if (preis === null) throw new Error("Für diesen Zeitraum ist kein Verkaufspreis bekannt.");
+    preisSumme += preis;
+  }
+  return aufCentRunden((verkaufStueck * preisSumme) / tage.length);
+}
+
+// Wareneinsatz = verkaufte Stück mal Einkaufspreis (in Euro, auf Cent gerundet).
+function wareneinsatzBerechnen(verkaufStueck, einkaufspreis) {
+  stueckzahlPruefen(verkaufStueck, "Die Verkaufsmenge");
+  return aufCentRunden(verkaufStueck * einkaufspreis);
+}
+
+// Rohgewinn = Umsatz minus Wareneinsatz.
+function rohgewinnBerechnen(umsatz, wareneinsatz) {
+  return aufCentRunden(umsatz - wareneinsatz);
+}
+
+// Marge in Prozent = Rohgewinn geteilt durch Umsatz mal 100. Bei Umsatz 0: null (nicht berechenbar).
+function margeProzent(umsatz, wareneinsatz) {
+  if (umsatz === 0) return null;
+  return ((umsatz - wareneinsatz) / umsatz) * 100;
+}
+
+// ---------- Kasse (Spezifikation 9.9) ----------
+
+// Erwarteter Kassenbetrag eines Besuchs: Summe der Umsätze aller Fächer.
+// "faecher" ist eine Liste mit Einträgen { verkauf: Stück, verkaufspreisHistorie: [...] }.
+function kasseErwartet(faecher, vorigerBesuch, dieserBesuch) {
+  let summe = 0;
+  for (const fach of faecher) {
+    summe += umsatzBerechnen(fach.verkauf, vorigerBesuch, dieserBesuch, fach.verkaufspreisHistorie);
+  }
+  return aufCentRunden(summe);
+}
+
+// Kassendifferenz = gezählt minus erwartet. Negativ bedeutet Fehlbetrag.
+function kassendifferenz(gezaehlt, erwartet) {
+  return aufCentRunden(gezaehlt - erwartet);
+}
+
+// Kumulierte Kassendifferenz über mehrere Besuche.
+function kassendifferenzKumuliert(differenzen) {
+  let summe = 0;
+  for (const d of differenzen) summe += d;
+  return aufCentRunden(summe);
+}

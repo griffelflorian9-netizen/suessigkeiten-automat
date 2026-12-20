@@ -2,7 +2,7 @@
 // WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen
 // (und in js/app.js die APP_VERSION gleich mitändern)!
 // Sonst zeigt das Handy weiterhin die alte Version.
-const VERSION = "v9";
+const VERSION = "v10";
 const CACHE_NAME = "suessigkeiten-automat-" + VERSION;
 
 // Alle Dateien, die offline verfügbar sein müssen.
@@ -16,6 +16,7 @@ const DATEIEN = [
   "./js/pin-ui.js",
   "./js/router.js",
   "./js/format.js",
+  "./js/analytics.js",
   "./js/foto.js",
   "./js/screens/cockpit.js",
   "./js/screens/besuch.js",
@@ -76,8 +77,11 @@ self.addEventListener("activate", (ereignis) => {
 self.addEventListener("fetch", (ereignis) => {
   if (ereignis.request.method !== "GET") return;
 
-  // Seitenaufrufe (egal ob "/" oder "/index.html") bekommen immer die gespeicherte Startseite.
-  if (ereignis.request.mode === "navigate") {
+  // Aufrufe der Startseite (egal ob "/" oder "/index.html") bekommen immer die gespeicherte Startseite.
+  // Andere Seiten (z. B. test.html) werden ganz normal geladen.
+  const pfad = new URL(ereignis.request.url).pathname;
+  const istStartseite = pfad.endsWith("/") || pfad.endsWith("/index.html");
+  if (ereignis.request.mode === "navigate" && istStartseite) {
     ereignis.respondWith(
       caches.match("./").then((treffer) => treffer || fetch(ereignis.request))
     );
