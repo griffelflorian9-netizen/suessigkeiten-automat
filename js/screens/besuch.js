@@ -7,13 +7,12 @@
 //
 // Schritt 1: Ist-Bestand pro Fach zählen.
 // Schritt 2: Kasse leeren, erwartetes Bargeld gegen gezähltes Bargeld.
-// Schritt 3 (dieser Stand): Fächer auffüllen (Plus/Minus, "Auf Maximum", Kapazitätsgrenze).
-// Schritt 4 ist noch ein Platzhalter und folgt in Schritt 15. Lagerprüfung und Schwund kommen in den Schritten 16 und 17.
+// Schritt 3: Fächer auffüllen (Plus/Minus, "Auf Maximum", Kapazitätsgrenze).
+// Schritt 4 (dieser Stand): Zusammenfassung, Plausibilitätsprüfung (checks.js) und Speichern.
+// Mit dem Speichern wird der Besuch festgeschrieben und der Bestand jedes Fachs aktualisiert.
+// Die Lagerprüfung und der Schwund kommen in den Schritten 16 und 17.
 
 const BESUCH_SCHRITTE = ["Bestand zählen", "Kasse leeren", "Auffüllen", "Abschluss"];
-const BESUCH_PLATZHALTER = {
-  4: "Hier siehst du später die Zusammenfassung und speicherst den Besuch. Das wird in Schritt 15 gebaut."
-};
 
 let besuchPlatz = null;
 let besuchZeichenNr = 0;
@@ -239,6 +238,37 @@ async function besuchSchrittZeigen(besuchId) {
     return;
   }
 
+  // Schritt 4 braucht gezählte Fächer und eingegebenes Bargeld und rechnet alles zusammen.
+  let abschluss = null;
+  if (schritt === 4) {
+    const ungezaehlt = zeilen.some((z) => z.bestand_ist === null || z.bestand_ist === undefined);
+    const keinGeld = besuch.bargeld_entnommen === null || besuch.bargeld_entnommen === undefined;
+    if (ungezaehlt || keinGeld) {
+      platz.textContent = "";
+      platz.appendChild(elementBauen("p", "hinweis", ungezaehlt
+        ? "Es sind noch nicht alle Fächer gezählt. Bitte gehe zurück zu Schritt 1."
+        : "Du hast noch kein entnommenes Bargeld eingegeben. Bitte gehe zurück zu Schritt 2."));
+      const zurueckKnopf = elementBauen("button", "knopf knopf-hell", ungezaehlt ? "‹ Zurück zu Schritt 1" : "‹ Zurück zu Schritt 2");
+      zurueckKnopf.type = "button";
+      zurueckKnopf.addEventListener("click", () => besuchSchrittWechseln(besuch.id, ungezaehlt ? 1 : 2));
+      platz.appendChild(zurueckKnopf);
+      return;
+    }
+    try {
+      abschluss = await besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteNachId);
+    } catch (fehler) {
+      if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
+      platz.textContent = "";
+      platz.appendChild(elementBauen("p", "hinweis", "Die Zusammenfassung konnte nicht berechnet werden: " + fehler.message));
+      const zurueckKnopf = elementBauen("button", "knopf knopf-hell", "‹ Zurück zu Schritt 3");
+      zurueckKnopf.type = "button";
+      zurueckKnopf.addEventListener("click", () => besuchSchrittWechseln(besuch.id, 3));
+      platz.appendChild(zurueckKnopf);
+      return;
+    }
+    if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
+  }
+
   fotoAdressenAlleFreigeben();
   platz.textContent = "";
 
@@ -269,10 +299,7 @@ async function besuchSchrittZeigen(besuchId) {
   } else if (schritt === 3) {
     besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId);
   } else {
-    const karte = elementBauen("section", "karte");
-    karte.appendChild(elementBauen("p", "", BESUCH_PLATZHALTER[schritt]));
-    karte.appendChild(elementBauen("p", "klein", "Dieser Schritt ist noch ein Platzhalter."));
-    platz.appendChild(karte);
+    besuchSchrittVierBauen(platz, besuch, abschluss);
   }
 
   // Zurück / Weiter
@@ -517,6 +544,10 @@ async function besuchKasseBerechnen(besuch, zeilen, faecherNachId, produkteNachI
     const preiswechsel = verkauf > 0 && historie.some((h) => h.gueltig_ab > von && h.gueltig_ab <= dieserTag);
 
     posten.push({
+      zeileId: zeile.id,
+      produktId: zeile.produkt_id,
+      von: von,
+      bis: dieserTag,
       fachNummer: fach.nummer,
       produktName: produkt ? produkt.name : "(unbekanntes Produkt)",
       verkauf: verkauf,
@@ -823,4 +854,271 @@ function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung) {
   eingabe.disabled = gesperrt;
   anzeigeAktualisieren();
   return karte;
+}
+
+
+// ---------- Schritt 4: Abschluss ----------
+
+// Rechnet alles für die Zusammenfassung und das Speichern zusammen und führt die Plausibilitätsprüfungen aus.
+// Wird beim Anzeigen UND noch einmal direkt beim Speichern aufgerufen (dann mit frisch geladenen Daten).
+async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteNachId) {
+  const kasse = await besuchKasseBerechnen(besuch, zeilen, faecherNachId, produkteNachId);
+  const dieserTag = datumAlsIso(new Date(besuch.datum_zeit));
+
+  const historie = await db.preishistorie.toArray();
+  const abgeschlossene = await db.besuche.where("status").equals("abgeschlossen").toArray();
+  const abgeschlosseneIds = new Set(abgeschlossene.map((b) => b.id));
+  const alleZeilen = await db.besuchszeilen.toArray();
+
+  const posten = [];
+  for (const zeile of zeilen) {
+    const fach = faecherNachId[zeile.fach_id];
+    const produkt = produkteNachId[zeile.produkt_id];
+    const kassenPosten = kasse.posten.find((p) => p.zeileId === zeile.id);
+    const rechnung = verkaufBerechnen(zeile.bestand_erwartet, zeile.schwund_menge || 0, zeile.bestand_ist);
+    const auffuellung = zeile.auffuellmenge || 0;
+
+    // Durchschnitt dieses Fachs mit diesem Produkt aus früheren, gültigen Besuchen
+    const fruehere = alleZeilen
+      .filter((z) => abgeschlosseneIds.has(z.besuch_id) && z.fach_id === zeile.fach_id && z.produkt_id === zeile.produkt_id &&
+        z.zeitraum_von && z.zeitraum_bis && typeof z.verkauf_berechnet === "number")
+      .map((z) => ({ verkauf: z.verkauf_berechnet, von: z.zeitraum_von, bis: z.zeitraum_bis }));
+
+    // Preise zum Besuchstag (Schnappschuss für spätere Auswertungen)
+    const preisVerkauf = preisAmTag(historie.filter((h) => h.produkt_id === zeile.produkt_id && h.art === "Verkauf"), dieserTag);
+    const preisEinkauf = preisAmTag(historie.filter((h) => h.produkt_id === zeile.produkt_id && h.art === "Einkauf"), dieserTag);
+
+    posten.push({
+      zeileId: zeile.id,
+      fachId: zeile.fach_id,
+      fachNummer: fach.nummer,
+      produktId: zeile.produkt_id,
+      produktName: produkt ? produkt.name : "(unbekanntes Produkt)",
+      kapazitaet: fach.kapazitaet,
+      erwartet: zeile.bestand_erwartet,
+      ist: zeile.bestand_ist,
+      auffuellung: auffuellung,
+      nachher: zeile.bestand_ist + auffuellung,
+      rohVerkauf: rechnung.verkauf,
+      verkauf: kassenPosten.verkauf,
+      umsatz: kassenPosten.umsatz,
+      von: kassenPosten.von,
+      bis: kassenPosten.bis,
+      tage: tageDesZeitraums(kassenPosten.von, kassenPosten.bis).length,
+      durchschnittProTag: durchschnittVerkaufProTag(fruehere),
+      mindestbestand: produkt ? produkt.mindestbestand : 0,
+      mhd: produkt ? produkt.mhd_grob : null,
+      verkaufspreis: preisVerkauf !== null ? preisVerkauf : (produkt ? produkt.verkaufspreis_aktuell : null),
+      einkaufspreis: preisEinkauf !== null ? preisEinkauf : (produkt ? produkt.einkaufspreis_aktuell : null)
+    });
+  }
+
+  const entnommen = besuch.bargeld_entnommen;
+  const differenz = kassendifferenz(entnommen, kasse.erwartet);
+
+  const meldungen = besuchPruefen({
+    besuchZeitMs: new Date(besuch.datum_zeit).getTime(),
+    jetztMs: Date.now(),
+    besuchTag: dieserTag,
+    vorigerTag: kasse.vorigerTag,
+    heute: heuteAlsIso(),
+    kasse: { differenz: differenz, erwartet: kasse.erwartet, toleranzProzent: kasse.toleranzProzent, toleranzEuro: kasse.toleranzEuro },
+    posten: posten
+  });
+
+  return {
+    kasse: kasse,
+    posten: posten,
+    entnommen: entnommen,
+    differenz: differenz,
+    kumuliert: kassendifferenzKumuliert(kasse.bisherigeDifferenzen.concat([differenz])),
+    verkaufGesamt: posten.reduce((a, p) => a + p.verkauf, 0),
+    umsatzGesamt: aufCentRunden(posten.reduce((a, p) => a + p.umsatz, 0)),
+    auffuellGesamt: posten.reduce((a, p) => a + p.auffuellung, 0),
+    meldungen: meldungen
+  };
+}
+
+function besuchSchrittVierBauen(platz, besuch, daten) {
+  // ----- Verkäufe -----
+  const verkaufKarte = elementBauen("section", "karte");
+  verkaufKarte.appendChild(elementBauen("h2", "", "Verkäufe seit dem letzten Besuch"));
+  const verkaufListe = elementBauen("ul", "kasse-posten");
+  daten.posten.forEach((p) => {
+    const eintrag = elementBauen("li");
+    const zeile = elementBauen("div", "kasse-zeile");
+    zeile.appendChild(elementBauen("span", "", "Fach " + p.fachNummer + " · " + p.produktName));
+    zeile.appendChild(elementBauen("span", "kasse-wert", p.verkauf + " Stück · " + euroText(p.umsatz)));
+    eintrag.appendChild(zeile);
+    verkaufListe.appendChild(eintrag);
+  });
+  verkaufKarte.appendChild(verkaufListe);
+  const verkaufSumme = elementBauen("div", "kasse-summe");
+  verkaufSumme.appendChild(elementBauen("span", "", "Gesamt: " + daten.verkaufGesamt + " Stück"));
+  verkaufSumme.appendChild(elementBauen("span", "betrag", euroText(daten.umsatzGesamt)));
+  verkaufKarte.appendChild(verkaufSumme);
+  platz.appendChild(verkaufKarte);
+
+  // ----- Kasse -----
+  const kasseKarte = elementBauen("section", "karte");
+  kasseKarte.appendChild(elementBauen("h2", "", "Kasse"));
+  const vorzeichen = daten.differenz > 0 ? "+" : "";
+  const box = elementBauen("div", "kasse-diff " + (daten.differenz === 0 ? "gut" :
+    kassendifferenzAuffaellig(daten.differenz, daten.kasse.erwartet, daten.kasse.toleranzProzent, daten.kasse.toleranzEuro) ? "auffaellig" : "leicht"));
+  box.appendChild(elementBauen("div", "klein", "Gezählt " + euroText(daten.entnommen) + " · Erwartet " + euroText(daten.kasse.erwartet)));
+  box.appendChild(elementBauen("div", "kasse-diff-zahl", "Differenz: " + vorzeichen + euroText(daten.differenz)));
+  kasseKarte.appendChild(box);
+  kasseKarte.appendChild(elementBauen("p", "klein",
+    "Über alle Besuche (mit diesem): " + (daten.kumuliert > 0 ? "+" : "") + euroText(daten.kumuliert)));
+  platz.appendChild(kasseKarte);
+
+  // ----- Auffüllung -----
+  const fuellKarte = elementBauen("section", "karte");
+  fuellKarte.appendChild(elementBauen("h2", "", "Auffüllung"));
+  const fuellListe = elementBauen("ul", "kasse-posten");
+  daten.posten.filter((p) => p.auffuellung > 0).forEach((p) => {
+    const eintrag = elementBauen("li");
+    const zeile = elementBauen("div", "kasse-zeile");
+    zeile.appendChild(elementBauen("span", "", "Fach " + p.fachNummer + " · " + p.produktName));
+    zeile.appendChild(elementBauen("span", "kasse-wert", "+" + p.auffuellung + " → " + p.nachher + " von " + p.kapazitaet));
+    eintrag.appendChild(zeile);
+    fuellListe.appendChild(eintrag);
+  });
+  if (daten.auffuellGesamt === 0) {
+    fuellKarte.appendChild(elementBauen("p", "klein", "In diesem Besuch wird nichts aufgefüllt."));
+  } else {
+    fuellKarte.appendChild(fuellListe);
+  }
+  fuellKarte.appendChild(elementBauen("div", "kasse-summe",
+    "")).appendChild(elementBauen("span", "", "Gesamt aufgefüllt: " + daten.auffuellGesamt + " Stück"));
+  platz.appendChild(fuellKarte);
+
+  // ----- Hinweise und Prüfungen -----
+  const fehlerListe = daten.meldungen.filter((m) => m.stufe === "fehler");
+  const warnListe = daten.meldungen.filter((m) => m.stufe === "warnung");
+  const pruefKarte = elementBauen("section", "karte");
+  pruefKarte.appendChild(elementBauen("h2", "", "Prüfung und Hinweise"));
+  if (daten.meldungen.length === 0) {
+    pruefKarte.appendChild(elementBauen("p", "", "✅ Keine Auffälligkeiten."));
+  } else {
+    const liste = elementBauen("ul", "pruefliste");
+    const symbole = { fehler: "⛔", warnung: "⚠️", hinweis: "ℹ️" };
+    daten.meldungen.forEach((m) => {
+      const eintrag = elementBauen("li", "pruef-" + m.stufe);
+      eintrag.appendChild(elementBauen("span", "pruef-symbol", symbole[m.stufe]));
+      eintrag.appendChild(elementBauen("span", "", m.text));
+      liste.appendChild(eintrag);
+    });
+    pruefKarte.appendChild(liste);
+  }
+  platz.appendChild(pruefKarte);
+
+  // ----- Notiz -----
+  const notizKarte = elementBauen("section", "karte");
+  const notiz = elementBauen("textarea", "eingabe");
+  notiz.rows = 2;
+  notiz.maxLength = 500;
+  notiz.value = besuch.notiz || "";
+  notizKarte.appendChild(feldBauen("Notiz zum Besuch (freiwillig)", notiz));
+  platz.appendChild(notizKarte);
+  notiz.addEventListener("input", () => {
+    besuchSpeicherKette = besuchSpeicherKette
+      .then(() => db.besuche.update(besuch.id, { notiz: notiz.value }))
+      .catch(() => {});
+  });
+
+  // ----- Speichern -----
+  const meldung = elementBauen("p", "meldung");
+  meldung.setAttribute("role", "alert");
+  const speichern = elementBauen("button", "knopf knopf-gross",
+    fehlerListe.length > 0 ? "Speichern nicht möglich" : warnListe.length > 0 ? "Trotzdem speichern" : "Besuch speichern");
+  speichern.type = "button";
+  speichern.disabled = fehlerListe.length > 0;
+  if (fehlerListe.length > 0) {
+    platz.appendChild(elementBauen("p", "warnung",
+      "Bitte behebe zuerst die mit ⛔ markierten Fehler. Gehe dazu mit „Zurück“ zu dem passenden Schritt."));
+  }
+  platz.appendChild(speichern);
+  platz.appendChild(meldung);
+
+  speichern.addEventListener("click", async () => {
+    meldung.textContent = "";
+    if (warnListe.length > 0) {
+      const weiter = confirm(
+        "Es gibt " + warnListe.length + (warnListe.length === 1 ? " Warnung" : " Warnungen") + ":\n\n• " +
+        warnListe.map((m) => m.text).join("\n• ") + "\n\nTrotzdem speichern?");
+      if (!weiter) return;
+    }
+    speichern.disabled = true;
+    try {
+      await besuchAbschliessen(besuch.id, notiz.value.trim());
+    } catch (fehler) {
+      speichern.disabled = fehlerListe.length > 0;
+      meldung.textContent = "Der Besuch wurde NICHT gespeichert: " + fehler.message;
+      return;
+    }
+    besuchStartZeigen("Der Besuch wurde gespeichert. ✅ Die Bestände der Fächer sind jetzt aktualisiert.");
+  });
+}
+
+// Schreibt den Besuch fest: Zeilen mit Verkauf und Preisen, neuer Bestand pro Fach, Status "abgeschlossen".
+// Alles geschieht in einem Zug (Transaktion): Entweder wird alles gespeichert oder nichts.
+async function besuchAbschliessen(besuchId, notizText) {
+  await besuchSpeicherKette;   // erst fertig speichern, was noch unterwegs ist
+
+  // Alles frisch laden und neu rechnen. Aus der Anzeige wird nichts übernommen.
+  const besuch = await db.besuche.get(besuchId);
+  if (!besuch || besuch.status !== "Entwurf") throw new Error("Dieser Besuch ist nicht mehr offen.");
+  if (besuch.bargeld_entnommen === null || besuch.bargeld_entnommen === undefined) {
+    throw new Error("Es wurde noch kein Bargeld eingegeben (Schritt 2).");
+  }
+  const zeilen = await db.besuchszeilen.where("besuch_id").equals(besuchId).toArray();
+  if (zeilen.some((z) => z.bestand_ist === null || z.bestand_ist === undefined)) {
+    throw new Error("Es sind noch nicht alle Fächer gezählt (Schritt 1).");
+  }
+  const faecher = await db.faecher.toArray();
+  const produkte = await db.produkte.toArray();
+  const faecherNachId = {};
+  faecher.forEach((f) => { faecherNachId[f.id] = f; });
+  const produkteNachId = {};
+  produkte.forEach((p) => { produkteNachId[p.id] = p; });
+
+  const daten = await besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteNachId);
+  const fehler = daten.meldungen.filter((m) => m.stufe === "fehler");
+  if (fehler.length > 0) throw new Error(fehler[0].text);
+
+  // Die Fächer müssen noch so sein wie beim Start des Besuchs.
+  for (const p of daten.posten) {
+    const fach = faecherNachId[p.fachId];
+    if (fach.produkt_id !== p.produktId || fach.bestand_aktuell !== p.erwartet) {
+      throw new Error("Fach " + p.fachNummer + " wurde während des Besuchs verändert. Bitte verwirf den Besuch und starte ihn neu.");
+    }
+  }
+
+  await db.transaction("rw", db.besuche, db.besuchszeilen, db.faecher, async () => {
+    const aktuell = await db.besuche.get(besuchId);
+    if (!aktuell || aktuell.status !== "Entwurf") throw new Error("Dieser Besuch wurde bereits gespeichert.");
+
+    for (const p of daten.posten) {
+      await db.besuchszeilen.update(p.zeileId, {
+        verkauf_roh: p.rohVerkauf,                 // kann negativ sein (Zählfehler); die Warnung kam vorher
+        verkauf_berechnet: p.verkauf,              // nie negativ
+        verkaufspreis_zum_besuch: p.verkaufspreis,
+        einkaufspreis_zum_besuch: p.einkaufspreis,
+        umsatz_berechnet: p.umsatz,
+        zeitraum_von: p.von,
+        zeitraum_bis: p.bis
+      });
+      // Neuer Bestand im Fach = gezählt + aufgefüllt
+      await db.faecher.update(p.fachId, { bestand_aktuell: bestandNachBesuch(p.ist, p.auffuellung) });
+    }
+
+    await db.besuche.update(besuchId, {
+      status: "abgeschlossen",
+      bargeld_erwartet: daten.kasse.erwartet,
+      kassendifferenz: daten.differenz,
+      notiz: notizText,
+      abgeschlossen_am: jetztAlsIso()
+    });
+  });
 }

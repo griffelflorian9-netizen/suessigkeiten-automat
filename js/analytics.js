@@ -181,3 +181,18 @@ function kassendifferenzAuffaellig(differenz, erwartet, toleranzProzent, toleran
 function kassentoleranzGrenze(erwartet, toleranzProzent, toleranzEuro) {
   return aufCentRunden(Math.max(toleranzEuro, (erwartet * toleranzProzent) / 100));
 }
+
+// ---------- Durchschnitt aus früheren Besuchen ----------
+
+// Durchschnittlicher Verkauf pro Tag aus früheren Besuchszeilen.
+// Eingabe: Liste mit { verkauf: Stück, von: "JJJJ-MM-TT", bis: "JJJJ-MM-TT" } (Zeitraum wie bei tageDesZeitraums).
+// Ohne frühere Zeilen: null (kein Durchschnitt bekannt).
+function durchschnittVerkaufProTag(fruehere) {
+  let stueck = 0;
+  let tage = 0;
+  for (const zeile of fruehere) {
+    stueck += zeile.verkauf;
+    tage += tageDesZeitraums(zeile.von, zeile.bis).length;
+  }
+  return tage === 0 ? null : stueck / tage;
+}
