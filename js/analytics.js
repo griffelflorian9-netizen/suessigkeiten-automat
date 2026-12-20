@@ -145,10 +145,13 @@ function margeProzent(umsatz, wareneinsatz) {
 
 // Erwarteter Kassenbetrag eines Besuchs: Summe der Umsätze aller Fächer.
 // "faecher" ist eine Liste mit Einträgen { verkauf: Stück, verkaufspreisHistorie: [...] }.
+// Normalerweise gilt für alle Fächer derselbe vorige Besuch. Hat ein Fach seit dem letzten Besuch ein
+// neues Produkt bekommen, kann man bei diesem Fach ein eigenes "vorigerBesuch" angeben (Datum), ab dem gezählt wird.
 function kasseErwartet(faecher, vorigerBesuch, dieserBesuch) {
   let summe = 0;
   for (const fach of faecher) {
-    summe += umsatzBerechnen(fach.verkauf, vorigerBesuch, dieserBesuch, fach.verkaufspreisHistorie);
+    const von = fach.vorigerBesuch || vorigerBesuch;
+    summe += umsatzBerechnen(fach.verkauf, von, dieserBesuch, fach.verkaufspreisHistorie);
   }
   return aufCentRunden(summe);
 }
@@ -163,4 +166,18 @@ function kassendifferenzKumuliert(differenzen) {
   let summe = 0;
   for (const d of differenzen) summe += d;
   return aufCentRunden(summe);
+}
+
+// Ist die Kassendifferenz größer als üblich? Die Toleranz ist der GRÖSSERE Wert aus dem Euro-Betrag
+// (Standard 2 €) und dem Prozentanteil des erwarteten Betrags (Standard 5 %).
+// Beispiel: erwartet 20 € -> Toleranz 2 € (5 % wären nur 1 €). Erwartet 200 € -> Toleranz 10 €.
+// Ob die Differenz plus oder minus ist, spielt keine Rolle.
+function kassendifferenzAuffaellig(differenz, erwartet, toleranzProzent, toleranzEuro) {
+  const grenze = Math.max(toleranzEuro, (erwartet * toleranzProzent) / 100);
+  return Math.abs(differenz) > grenze + 1e-9;
+}
+
+// Die Toleranzgrenze selbst in Euro (für die Anzeige).
+function kassentoleranzGrenze(erwartet, toleranzProzent, toleranzEuro) {
+  return aufCentRunden(Math.max(toleranzEuro, (erwartet * toleranzProzent) / 100));
 }

@@ -155,6 +155,34 @@ const ANALYTICS_TESTS = [
     gleich(kassendifferenzKumuliert([-0.6, 0.2, -0.1]), -0.5);
     gleich(kassendifferenzKumuliert([]), 0);
   } },
+  { name: "Erwartete Kasse: Fach mit eigenem Startdatum (Produkt erst am 05.12. neu eingesetzt) → 4 Tage × 1,20 €", lauf() {
+    // Zeitraum 05.12. bis 08.12. = 06., 07., 08. = 3 Tage zu je 1,20 €; 3 Stück → 3,60 €
+    const faecher = [
+      { verkauf: 3, vorigerBesuch: "2026-12-05", verkaufspreisHistorie: PREISE_MIT_WECHSEL }
+    ];
+    gleich(kasseErwartet(faecher, "2026-12-01", "2026-12-08"), 3.6);
+  } },
+  { name: "Erwartete Kasse: kein Verkauf → 0 €", lauf() {
+    gleich(kasseErwartet([{ verkauf: 0, verkaufspreisHistorie: PREISE_MIT_WECHSEL }], "2026-12-01", "2026-12-08"), 0);
+    gleich(kasseErwartet([], "2026-12-01", "2026-12-08"), 0);
+  } },
+  { name: "Kassentoleranz: erwartet 20 € → Grenze 2 €; Differenz −1,50 € ok, −2,50 € auffällig, genau 2,00 € ok", lauf() {
+    gleich(kassentoleranzGrenze(20, 5, 2), 2);
+    gleich(kassendifferenzAuffaellig(-1.5, 20, 5, 2), false);
+    gleich(kassendifferenzAuffaellig(-2, 20, 5, 2), false);
+    gleich(kassendifferenzAuffaellig(-2.5, 20, 5, 2), true);
+    gleich(kassendifferenzAuffaellig(2.5, 20, 5, 2), true);
+  } },
+  { name: "Kassentoleranz: erwartet 200 € → Grenze 10 € (5 %); −6 € ok, −11 € auffällig", lauf() {
+    gleich(kassentoleranzGrenze(200, 5, 2), 10);
+    gleich(kassendifferenzAuffaellig(-6, 200, 5, 2), false);
+    gleich(kassendifferenzAuffaellig(-11, 200, 5, 2), true);
+  } },
+  { name: "Kassentoleranz: erwartet 0 € → Grenze 2 €", lauf() {
+    gleich(kassentoleranzGrenze(0, 5, 2), 2);
+    gleich(kassendifferenzAuffaellig(0, 0, 5, 2), false);
+    gleich(kassendifferenzAuffaellig(3, 0, 5, 2), true);
+  } },
   { name: "Cent-Rundung: 2,675 → 2,68; −2,675 → −2,68", lauf() {
     gleich(aufCentRunden(2.675), 2.68);
     gleich(aufCentRunden(-2.675), -2.68);

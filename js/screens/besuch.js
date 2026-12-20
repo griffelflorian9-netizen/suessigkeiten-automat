@@ -5,18 +5,21 @@
 // findet den Entwurf beim nächsten Öffnen von "Besuch" wieder.
 // Es gibt immer höchstens einen Entwurf.
 //
-// Schritt 1 (dieser Stand): Ist-Bestand pro Fach zählen.
-// Die Schritte 2 bis 4 sind noch Platzhalter und folgen in den Schritten 13 bis 15.
+// Schritt 1: Ist-Bestand pro Fach zählen.
+// Schritt 2 (dieser Stand): Kasse leeren, erwartetes Bargeld gegen gezähltes Bargeld.
+// Die Schritte 3 und 4 sind noch Platzhalter und folgen in den Schritten 14 und 15.
 
 const BESUCH_SCHRITTE = ["Bestand zählen", "Kasse leeren", "Auffüllen", "Abschluss"];
 const BESUCH_PLATZHALTER = {
-  2: "Hier gibst du später das entnommene Bargeld ein und siehst sofort die Kassendifferenz. Das wird in Schritt 13 gebaut.",
   3: "Hier füllst du später die Fächer auf und erfasst Schwund. Das wird in Schritt 14 gebaut.",
   4: "Hier siehst du später die Zusammenfassung und speicherst den Besuch. Das wird in Schritt 15 gebaut."
 };
 
 let besuchPlatz = null;
 let besuchZeichenNr = 0;
+
+// Eingaben werden nacheinander in die Datenbank geschrieben. Wer den Schritt wechselt, wartet auf das Ende.
+let besuchSpeicherKette = Promise.resolve();
 
 bildschirmRegistrieren("besuch", {
   titel: "Besuch",
@@ -208,6 +211,24 @@ async function besuchSchrittZeigen(besuchId) {
 
   const schritt = Math.min(4, Math.max(1, besuch.schritt || 1));
 
+  // Schritt 2 braucht eine Rechnung (Verkauf, Preise, erwartetes Bargeld).
+  let kasse = null;
+  if (schritt === 2) {
+    try {
+      kasse = await besuchKasseBerechnen(besuch, zeilen, faecherNachId, produkteNachId);
+    } catch (fehler) {
+      if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
+      platz.textContent = "";
+      platz.appendChild(elementBauen("p", "hinweis", "Die Kasse konnte nicht berechnet werden: " + fehler.message));
+      const zurueckKnopf = elementBauen("button", "knopf knopf-hell", "‹ Zurück zu Schritt 1");
+      zurueckKnopf.type = "button";
+      zurueckKnopf.addEventListener("click", () => besuchSchrittWechseln(besuch.id, 1));
+      platz.appendChild(zurueckKnopf);
+      return;
+    }
+    if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
+  }
+
   fotoAdressenAlleFreigeben();
   platz.textContent = "";
 
@@ -233,6 +254,8 @@ async function besuchSchrittZeigen(besuchId) {
 
   if (schritt === 1) {
     besuchSchrittEinsBauen(platz, zeilen, faecherNachId, produkteNachId, weiter, faecher);
+  } else if (schritt === 2) {
+    besuchSchrittZweiBauen(platz, besuch, kasse, weiter);
   } else {
     const karte = elementBauen("section", "karte");
     karte.appendChild(elementBauen("p", "", BESUCH_PLATZHALTER[schritt]));
@@ -258,6 +281,7 @@ async function besuchSchrittZeigen(besuchId) {
 }
 
 async function besuchSchrittWechseln(besuchId, neuerSchritt) {
+  await besuchSpeicherKette;   // erst fertig speichern, dann weiter
   try {
     await db.besuche.update(besuchId, { schritt: neuerSchritt });
   } catch (fehler) {
@@ -431,4 +455,208 @@ function besuchZaehlkarteBauen(zeile, fach, produkt, beiAenderung) {
     eingabeZeigen(String(zeile.bestand_erwartet));
   }
   return karte;
+}
+
+// ---------- Schritt 2: Kasse leeren ----------
+
+// Rechnet für den Entwurf aus: Wie viel wurde pro Fach verkauft, und wie viel Bargeld sollte in der Kasse sein?
+// Gerechnet wird mit den Preisen, die an den einzelnen Tagen des Zeitraums galten (auch bei Preiswechsel).
+// Zeitraum: seit dem letzten abgeschlossenen Besuch. Beim ersten Besuch (oder wenn ein Fach seitdem ein neues
+// Produkt bekam): seit dem Tag, an dem das Fach sein Produkt bekam.
+async function besuchKasseBerechnen(besuch, zeilen, faecherNachId, produkteNachId) {
+  const dieserTag = datumAlsIso(new Date(besuch.datum_zeit));
+
+  let vorigerTag = null;
+  if (besuch.vorgaenger_besuch_id !== null && besuch.vorgaenger_besuch_id !== undefined) {
+    const vorgaenger = await db.besuche.get(besuch.vorgaenger_besuch_id);
+    if (vorgaenger) vorigerTag = datumAlsIso(new Date(vorgaenger.datum_zeit));
+  }
+
+  const alleHistorie = await db.preishistorie.toArray();
+  const belegungen = await db.fachbelegungen.toArray();
+  const abgeschlossene = await db.besuche.where("status").equals("abgeschlossen").toArray();
+  const toleranzProzent = await einstellungLesen("kassentoleranz_prozent");
+  const toleranzEuro = await einstellungLesen("kassentoleranz_euro");
+
+  const posten = [];
+  const fuerKasse = [];
+  for (const zeile of zeilen) {
+    const fach = faecherNachId[zeile.fach_id];
+    const produkt = produkteNachId[zeile.produkt_id];
+    if (zeile.bestand_ist === null || zeile.bestand_ist === undefined) {
+      throw new Error("Fach " + fach.nummer + " wurde noch nicht gezählt. Bitte gehe zurück zu Schritt 1.");
+    }
+
+    // Ab wann zählt dieses Fach? Der spätere Tag aus "letzter Besuch" und "Fach hat sein Produkt bekommen".
+    const offene = belegungen
+      .filter((b) => b.fach_id === zeile.fach_id && !b.bis_datum)
+      .sort((a, b) => (a.von_datum < b.von_datum ? 1 : -1));
+    const belegungAb = offene.length > 0 ? offene[0].von_datum : null;
+    let von = vorigerTag;
+    if (belegungAb && (von === null || belegungAb > von)) von = belegungAb;
+    if (von === null || von > dieserTag) von = dieserTag;
+
+    const schwund = zeile.schwund_menge || 0;
+    const rechnung = verkaufBerechnen(zeile.bestand_erwartet, schwund, zeile.bestand_ist);
+    const verkauf = Math.max(0, rechnung.verkauf);   // ein negativer Verkauf zählt als 0 (die Warnung kam schon beim Zählen)
+
+    const historie = alleHistorie.filter((h) => h.produkt_id === zeile.produkt_id && h.art === "Verkauf");
+    const umsatz = umsatzBerechnen(verkauf, von, dieserTag, historie);
+    const preiswechsel = verkauf > 0 && historie.some((h) => h.gueltig_ab > von && h.gueltig_ab <= dieserTag);
+
+    posten.push({
+      fachNummer: fach.nummer,
+      produktName: produkt ? produkt.name : "(unbekanntes Produkt)",
+      verkauf: verkauf,
+      umsatz: umsatz,
+      negativ: rechnung.negativ,
+      preiswechsel: preiswechsel
+    });
+    fuerKasse.push({ verkauf: verkauf, vorigerBesuch: von, verkaufspreisHistorie: historie });
+  }
+
+  const erwartet = kasseErwartet(fuerKasse, vorigerTag || dieserTag, dieserTag);
+  const bisherigeDifferenzen = abgeschlossene
+    .map((b) => b.kassendifferenz)
+    .filter((d) => typeof d === "number");
+
+  return {
+    erwartet: erwartet,
+    posten: posten,
+    hatVorigenBesuch: vorigerTag !== null,
+    vorigerTag: vorigerTag,
+    bisherigeDifferenzen: bisherigeDifferenzen,
+    toleranzProzent: toleranzProzent,
+    toleranzEuro: toleranzEuro
+  };
+}
+
+// Betrag als Eingabetext: 12.4 -> "12,40"
+function besuchBetragAlsText(betrag) {
+  return betrag.toFixed(2).replace(".", ",");
+}
+
+function besuchSchrittZweiBauen(platz, besuch, kasse, weiterKnopf) {
+  // ----- Karte 1: Was sollte in der Kasse sein? -----
+  const erwartetKarte = elementBauen("section", "karte");
+  erwartetKarte.appendChild(elementBauen("h2", "", "Erwartetes Bargeld"));
+  erwartetKarte.appendChild(elementBauen("p", "klein", kasse.hatVorigenBesuch
+    ? "Gerechnet wird seit dem letzten Besuch am " + datumAnzeigen(kasse.vorigerTag) + "."
+    : "Das ist dein erster Besuch. Gerechnet wird seit dem Tag, an dem die Fächer ihre Produkte bekommen haben."));
+
+  const liste = elementBauen("ul", "kasse-posten");
+  kasse.posten.forEach((posten) => {
+    const eintrag = elementBauen("li");
+    const zeile = elementBauen("div", "kasse-zeile");
+    zeile.appendChild(elementBauen("span", "", "Fach " + posten.fachNummer + " · " + posten.produktName));
+    zeile.appendChild(elementBauen("span", "kasse-wert", posten.verkauf + " Stück · " + euroText(posten.umsatz)));
+    eintrag.appendChild(zeile);
+    if (posten.preiswechsel) {
+      eintrag.appendChild(elementBauen("div", "klein", "Der Preis hat sich in diesem Zeitraum geändert. Die App rechnet Tag für Tag mit dem damals gültigen Preis."));
+    }
+    if (posten.negativ) {
+      eintrag.appendChild(elementBauen("div", "klein warnung-text", "Du hast mehr gezählt als erwartet. Das wird hier mit 0 verkauften Stück gerechnet."));
+    }
+    liste.appendChild(eintrag);
+  });
+  erwartetKarte.appendChild(liste);
+
+  const summe = elementBauen("div", "kasse-summe");
+  summe.appendChild(elementBauen("span", "", "Erwartet in der Kasse"));
+  summe.appendChild(elementBauen("span", "betrag", euroText(kasse.erwartet)));
+  erwartetKarte.appendChild(summe);
+  erwartetKarte.appendChild(elementBauen("p", "klein",
+    "Hast du Schwund (z. B. abgelaufene Ware)? Den trägst du im nächsten Schritt ein. Die erwartete Summe wird dann neu berechnet."));
+  platz.appendChild(erwartetKarte);
+
+  // ----- Karte 2: Was hast du entnommen? -----
+  const eingabeKarte = elementBauen("section", "karte");
+  eingabeKarte.appendChild(elementBauen("h2", "", "Kasse leeren"));
+
+  const eingabe = elementBauen("input", "eingabe");
+  eingabe.type = "text";
+  eingabe.inputMode = "decimal";
+  eingabe.autocomplete = "off";
+  eingabe.placeholder = "z. B. 12,40";
+  eingabeKarte.appendChild(feldBauen("Entnommenes Bargeld (€)", eingabe,
+    "Zähle das Geld aus der Kasse und gib die Summe ein. War die Kasse leer: 0."));
+
+  const meldung = elementBauen("p", "meldung");
+  meldung.setAttribute("role", "alert");
+  eingabeKarte.appendChild(meldung);
+
+  const ergebnis = elementBauen("div", "kasse-ergebnis");
+  ergebnis.setAttribute("role", "status");
+  eingabeKarte.appendChild(ergebnis);
+  platz.appendChild(eingabeKarte);
+
+  // Speichert Betrag, erwarteten Betrag und Differenz im Entwurf (nacheinander, damit nichts durcheinanderkommt).
+  function speichern(betrag) {
+    const differenz = kassendifferenz(betrag, kasse.erwartet);
+    besuchSpeicherKette = besuchSpeicherKette
+      .then(() => db.besuche.update(besuch.id, {
+        bargeld_entnommen: betrag,
+        bargeld_erwartet: kasse.erwartet,
+        kassendifferenz: differenz
+      }))
+      .catch((fehler) => {
+        meldung.textContent = "Speichern fehlgeschlagen: " + fehler.message;
+      });
+  }
+
+  function ergebnisZeigen(betrag) {
+    ergebnis.textContent = "";
+    weiterKnopf.disabled = betrag === null;
+    if (betrag === null) return;
+
+    const differenz = kassendifferenz(betrag, kasse.erwartet);
+    const auffaellig = kassendifferenzAuffaellig(differenz, kasse.erwartet, kasse.toleranzProzent, kasse.toleranzEuro);
+
+    const box = elementBauen("div", "kasse-diff " + (differenz === 0 ? "gut" : auffaellig ? "auffaellig" : "leicht"));
+    box.appendChild(elementBauen("div", "klein", "Gezählt " + euroText(betrag) + " · Erwartet " + euroText(kasse.erwartet)));
+    const vorzeichen = differenz > 0 ? "+" : "";
+    box.appendChild(elementBauen("div", "kasse-diff-zahl", "Differenz: " + vorzeichen + euroText(differenz)));
+    box.appendChild(elementBauen("div", "",
+      differenz === 0 ? "Die Kasse stimmt genau. ✅"
+        : differenz < 0 ? "Fehlbetrag: Es fehlt Geld in der Kasse."
+        : "Mehr Geld in der Kasse als erwartet."));
+    ergebnis.appendChild(box);
+
+    if (auffaellig) {
+      const grenze = kassentoleranzGrenze(kasse.erwartet, kasse.toleranzProzent, kasse.toleranzEuro);
+      ergebnis.appendChild(elementBauen("p", "warnung",
+        "Die Differenz ist größer als üblich (Toleranz: " + euroText(grenze) + "). Bitte zähle das Geld noch einmal. " +
+        "Mögliche Gründe: Zählfehler, nicht erfasster Schwund, vergessene Auffüllung, Rückgabe oder Diebstahl."));
+    }
+
+    const gesamt = kassendifferenzKumuliert(kasse.bisherigeDifferenzen.concat([differenz]));
+    ergebnis.appendChild(elementBauen("p", "klein",
+      "Kassendifferenz über alle Besuche (mit diesem): " + (gesamt > 0 ? "+" : "") + euroText(gesamt)));
+  }
+
+  eingabe.addEventListener("input", () => {
+    meldung.textContent = "";
+    // "12," beim Tippen ist noch keine Fehleingabe
+    const text = eingabe.value.trim().replace(/[.,]$/, "");
+    if (text === "") {
+      ergebnisZeigen(null);
+      return;
+    }
+    const betrag = zahlAusText(text, 2);
+    if (betrag === null || betrag > 99999) {
+      meldung.textContent = "Bitte gib einen Betrag in Euro ein, z. B. 12,40 (höchstens 2 Nachkommastellen).";
+      ergebnisZeigen(null);
+      return;
+    }
+    ergebnisZeigen(betrag);
+    speichern(betrag);
+  });
+
+  if (besuch.bargeld_entnommen !== null && besuch.bargeld_entnommen !== undefined) {
+    eingabe.value = besuchBetragAlsText(besuch.bargeld_entnommen);
+    ergebnisZeigen(besuch.bargeld_entnommen);
+    speichern(besuch.bargeld_entnommen);   // der erwartete Betrag kann sich geändert haben (z. B. Bestand korrigiert)
+  } else {
+    ergebnisZeigen(null);
+  }
 }
