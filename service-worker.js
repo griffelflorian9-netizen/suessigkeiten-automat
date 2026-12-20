@@ -1,7 +1,7 @@
 // Service Worker: speichert alle App-Dateien auf dem Gerät, damit die App offline läuft.
 // WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen!
 // Sonst zeigt das Handy weiterhin die alte Version.
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE_NAME = "suessigkeiten-automat-" + VERSION;
 
 // Alle Dateien, die offline verfügbar sein müssen.
@@ -10,6 +10,8 @@ const DATEIEN = [
   "./index.html",
   "./css/style.css",
   "./js/app.js",
+  "./js/db.js",
+  "./lib/dexie.min.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

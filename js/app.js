@@ -28,3 +28,41 @@ if ("serviceWorker" in navigator) {
 } else {
   offlineAnzeige.textContent = "Dieser Browser unterstützt keinen Offline-Modus.";
 }
+
+// Datenbank starten und prüfen.
+const dbAnzeige = document.getElementById("db-status");
+const speicherAnzeige = document.getElementById("speicher-status");
+
+async function datenbankUndSpeicherPruefen() {
+  try {
+    await dbStarten();
+    const anzahlFaecher = await db.faecher.count();
+    const testOk = await datenbankSelbsttest();
+    if (testOk) {
+      dbAnzeige.textContent = "Datenbank ist bereit: " + anzahlFaecher + " Fächer angelegt, Schreibtest bestanden. ✅";
+    } else {
+      dbAnzeige.textContent = "Datenbank: Schreibtest fehlgeschlagen. ❌";
+    }
+  } catch (fehler) {
+    dbAnzeige.textContent = "Datenbank-Fehler: " + fehler.message + " ❌";
+  }
+
+  // Dauerhaften Speicher anfordern, damit der Browser die Daten nicht von selbst löscht.
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      let dauerhaft = await navigator.storage.persisted();
+      if (!dauerhaft) {
+        dauerhaft = await navigator.storage.persist();
+      }
+      speicherAnzeige.textContent = dauerhaft
+        ? "Dauerhafter Speicher: ja. ✅"
+        : "Dauerhafter Speicher: vom Browser (noch) nicht gewährt. Das ist bei neuen Seiten normal. Mach regelmäßig ein Backup.";
+    } else {
+      speicherAnzeige.textContent = "Dauerhafter Speicher: wird von diesem Browser nicht unterstützt. Mach regelmäßig ein Backup.";
+    }
+  } catch (fehler) {
+    speicherAnzeige.textContent = "Dauerhafter Speicher: Prüfung fehlgeschlagen (" + fehler.message + ").";
+  }
+}
+
+datenbankUndSpeicherPruefen();
