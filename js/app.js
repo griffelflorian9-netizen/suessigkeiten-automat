@@ -12,7 +12,7 @@ function heuteAlsText() {
 document.getElementById("datum-anzeige").textContent = "Heute ist der " + heuteAlsText() + ".";
 document.getElementById("js-status").textContent = "JavaScript funktioniert. ✅";
 
-// Service Worker anmelden (macht die App offlinefähig).
+// ---------- Offline-Modus (Service Worker) ----------
 const offlineAnzeige = document.getElementById("offline-status");
 
 if ("serviceWorker" in navigator) {
@@ -29,25 +29,28 @@ if ("serviceWorker" in navigator) {
   offlineAnzeige.textContent = "Dieser Browser unterstützt keinen Offline-Modus.";
 }
 
-// Datenbank starten und prüfen.
+// ---------- Knöpfe ----------
+document.getElementById("knopf-sperren").addEventListener("click", () => appSperrenJetzt());
+document.getElementById("knopf-pin-aendern").addEventListener("click", () => pinAendernStarten());
+document.addEventListener("pin-gespeichert", () => {
+  alert("Die PIN wurde gespeichert.");
+});
+
+// ---------- Datenbank und Speicher ----------
 const dbAnzeige = document.getElementById("db-status");
 const speicherAnzeige = document.getElementById("speicher-status");
 
-async function datenbankUndSpeicherPruefen() {
-  try {
-    await dbStarten();
-    const anzahlFaecher = await db.faecher.count();
-    const testOk = await datenbankSelbsttest();
-    if (testOk) {
-      dbAnzeige.textContent = "Datenbank ist bereit: " + anzahlFaecher + " Fächer angelegt, Schreibtest bestanden. ✅";
-    } else {
-      dbAnzeige.textContent = "Datenbank: Schreibtest fehlgeschlagen. ❌";
-    }
-  } catch (fehler) {
-    dbAnzeige.textContent = "Datenbank-Fehler: " + fehler.message + " ❌";
+async function datenbankPruefen() {
+  const anzahlFaecher = await db.faecher.count();
+  const testOk = await datenbankSelbsttest();
+  if (testOk) {
+    dbAnzeige.textContent = "Datenbank ist bereit: " + anzahlFaecher + " Fächer angelegt, Schreibtest bestanden. ✅";
+  } else {
+    dbAnzeige.textContent = "Datenbank: Schreibtest fehlgeschlagen. ❌";
   }
+}
 
-  // Dauerhaften Speicher anfordern, damit der Browser die Daten nicht von selbst löscht.
+async function speicherPruefen() {
   try {
     if (navigator.storage && navigator.storage.persist) {
       let dauerhaft = await navigator.storage.persisted();
@@ -65,4 +68,24 @@ async function datenbankUndSpeicherPruefen() {
   }
 }
 
-datenbankUndSpeicherPruefen();
+// ---------- Start ----------
+async function appStarten() {
+  try {
+    await dbStarten();
+  } catch (fehler) {
+    dbAnzeige.textContent = "Datenbank-Fehler: " + fehler.message + " ❌";
+    sperreFehlerAnzeigen("Die Datenbank konnte nicht geöffnet werden: " + fehler.message);
+    return;
+  }
+
+  await pinUiStarten();
+
+  try {
+    await datenbankPruefen();
+  } catch (fehler) {
+    dbAnzeige.textContent = "Datenbank-Fehler: " + fehler.message + " ❌";
+  }
+  await speicherPruefen();
+}
+
+appStarten();

@@ -22,10 +22,43 @@
     <p id="offline-status" class="hinweis">Offline-Modus: wird geprüft ...</p>
     <p id="db-status" class="hinweis">Datenbank: wird geprüft ...</p>
     <p id="speicher-status" class="hinweis">Dauerhafter Speicher: wird geprüft ...</p>
+
+    <div class="knopfreihe">
+      <button type="button" id="knopf-sperren" class="knopf">Jetzt sperren</button>
+      <button type="button" id="knopf-pin-aendern" class="knopf knopf-hell">PIN ändern</button>
+    </div>
   </main>
+
+  <!-- PIN-Sperre: liegt über der ganzen App. Sie ist am Anfang sichtbar und wird nach der Prüfung versteckt. -->
+  <div id="sperre" class="sperre">
+    <div class="sperre-box">
+      <h2 id="sperre-titel">Lade ...</h2>
+      <p id="sperre-text">Einen Moment bitte.</p>
+      <div id="sperre-punkte" class="punkte" aria-hidden="true"></div>
+      <div class="tasten">
+        <button type="button" class="taste" data-taste="1">1</button>
+        <button type="button" class="taste" data-taste="2">2</button>
+        <button type="button" class="taste" data-taste="3">3</button>
+        <button type="button" class="taste" data-taste="4">4</button>
+        <button type="button" class="taste" data-taste="5">5</button>
+        <button type="button" class="taste" data-taste="6">6</button>
+        <button type="button" class="taste" data-taste="7">7</button>
+        <button type="button" class="taste" data-taste="8">8</button>
+        <button type="button" class="taste" data-taste="9">9</button>
+        <button type="button" class="taste taste-klein" data-taste="weg" aria-label="Löschen">⌫</button>
+        <button type="button" class="taste" data-taste="0">0</button>
+        <button type="button" class="taste taste-ok" data-taste="ok">OK</button>
+      </div>
+      <p id="sperre-meldung" class="meldung" aria-live="polite"></p>
+      <button type="button" id="sperre-abbrechen" class="link" hidden>Abbrechen</button>
+      <button type="button" id="sperre-vergessen" class="link" hidden>PIN vergessen?</button>
+    </div>
+  </div>
 
   <script src="lib/dexie.min.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/pin.js"></script>
+  <script src="js/pin-ui.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

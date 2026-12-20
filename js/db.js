@@ -47,7 +47,10 @@ const STANDARD_EINSTELLUNGEN = {
   sicherheitsfaktor: 1.2,
   zielreichweite_tage: 14,
   kassentoleranz_prozent: 5,
-  kassentoleranz_euro: 2
+  kassentoleranz_euro: 2,
+  pin_fehlversuche: 0,
+  pin_sperre_bis: 0,
+  pin_sperrrunden: 0
 };
 
 // Beim Start: Datenbank öffnen, 10 Fächer und Standard-Einstellungen anlegen, falls noch nicht da.
