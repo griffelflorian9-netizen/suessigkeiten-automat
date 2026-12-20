@@ -6,12 +6,12 @@
 // Es gibt immer höchstens einen Entwurf.
 //
 // Schritt 1: Ist-Bestand pro Fach zählen.
-// Schritt 2 (dieser Stand): Kasse leeren, erwartetes Bargeld gegen gezähltes Bargeld.
-// Die Schritte 3 und 4 sind noch Platzhalter und folgen in den Schritten 14 und 15.
+// Schritt 2: Kasse leeren, erwartetes Bargeld gegen gezähltes Bargeld.
+// Schritt 3 (dieser Stand): Fächer auffüllen (Plus/Minus, "Auf Maximum", Kapazitätsgrenze).
+// Schritt 4 ist noch ein Platzhalter und folgt in Schritt 15. Lagerprüfung und Schwund kommen in den Schritten 16 und 17.
 
 const BESUCH_SCHRITTE = ["Bestand zählen", "Kasse leeren", "Auffüllen", "Abschluss"];
 const BESUCH_PLATZHALTER = {
-  3: "Hier füllst du später die Fächer auf und erfasst Schwund. Das wird in Schritt 14 gebaut.",
   4: "Hier siehst du später die Zusammenfassung und speicherst den Besuch. Das wird in Schritt 15 gebaut."
 };
 
@@ -229,6 +229,16 @@ async function besuchSchrittZeigen(besuchId) {
     if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
   }
 
+  if (schritt === 3 && zeilen.some((z) => z.bestand_ist === null || z.bestand_ist === undefined)) {
+    platz.textContent = "";
+    platz.appendChild(elementBauen("p", "hinweis", "Es sind noch nicht alle Fächer gezählt. Bitte gehe zurück zu Schritt 1."));
+    const zurueckKnopf = elementBauen("button", "knopf knopf-hell", "‹ Zurück zu Schritt 1");
+    zurueckKnopf.type = "button";
+    zurueckKnopf.addEventListener("click", () => besuchSchrittWechseln(besuch.id, 1));
+    platz.appendChild(zurueckKnopf);
+    return;
+  }
+
   fotoAdressenAlleFreigeben();
   platz.textContent = "";
 
@@ -256,6 +266,8 @@ async function besuchSchrittZeigen(besuchId) {
     besuchSchrittEinsBauen(platz, zeilen, faecherNachId, produkteNachId, weiter, faecher);
   } else if (schritt === 2) {
     besuchSchrittZweiBauen(platz, besuch, kasse, weiter);
+  } else if (schritt === 3) {
+    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId);
   } else {
     const karte = elementBauen("section", "karte");
     karte.appendChild(elementBauen("p", "", BESUCH_PLATZHALTER[schritt]));
@@ -566,7 +578,7 @@ function besuchSchrittZweiBauen(platz, besuch, kasse, weiterKnopf) {
   summe.appendChild(elementBauen("span", "betrag", euroText(kasse.erwartet)));
   erwartetKarte.appendChild(summe);
   erwartetKarte.appendChild(elementBauen("p", "klein",
-    "Hast du Schwund (z. B. abgelaufene Ware)? Den trägst du im nächsten Schritt ein. Die erwartete Summe wird dann neu berechnet."));
+    "Schwund (z. B. abgelaufene Ware) ist hier noch nicht berücksichtigt. Das Erfassen von Schwund kommt in einem späteren Schritt dazu."));
   platz.appendChild(erwartetKarte);
 
   // ----- Karte 2: Was hast du entnommen? -----
@@ -659,4 +671,156 @@ function besuchSchrittZweiBauen(platz, besuch, kasse, weiterKnopf) {
   } else {
     ergebnisZeigen(null);
   }
+}
+
+// ---------- Schritt 3: Auffüllen ----------
+
+// Speichert die Auffüllmenge einer Zeile (nacheinander, damit nichts durcheinanderkommt).
+function besuchAuffuellmengeSpeichern(zeile, menge) {
+  zeile.auffuellmenge = menge;
+  besuchSpeicherKette = besuchSpeicherKette
+    .then(() => db.besuchszeilen.update(zeile.id, { auffuellmenge: menge }))
+    .catch((fehler) => {
+      alert("Die Auffüllmenge konnte nicht gespeichert werden: " + fehler.message);
+    });
+}
+
+function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId) {
+  platz.appendChild(elementBauen("p", "klein",
+    "Wie viele Stück legst du in jedes Fach? Mit + und − stellst du die Menge ein. „Auf Maximum“ füllt das Fach bis zur Kapazität auf."));
+
+  const summe = elementBauen("p", "zaehl-fortschritt");
+  summe.setAttribute("role", "status");
+  platz.appendChild(summe);
+
+  function summeAktualisieren() {
+    const gesamt = zeilen.reduce((a, z) => a + (z.auffuellmenge || 0), 0);
+    summe.textContent = "Insgesamt auffüllen: " + gesamt + " Stück";
+  }
+
+  zeilen.forEach((zeile) => {
+    const fach = faecherNachId[zeile.fach_id];
+    const produkt = produkteNachId[zeile.produkt_id];
+    platz.appendChild(besuchAuffuellkarteBauen(zeile, fach, produkt, summeAktualisieren));
+  });
+  summeAktualisieren();
+}
+
+// Eine Karte pro Fach: Minus, Menge, Plus und "Auf Maximum".
+function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung) {
+  const karte = elementBauen("section", "zaehlkarte");
+  const platzFrei = Math.max(0, fach.kapazitaet - zeile.bestand_ist);
+
+  const kopf = elementBauen("div", "zaehl-kopf");
+  kopf.appendChild(fotoBox(produkt ? produkt.foto : null));
+  const text = elementBauen("div", "kartentext");
+  text.appendChild(elementBauen("div", "klein", "Fach " + fach.nummer));
+  text.appendChild(elementBauen("div", "produktname", produkt ? produkt.name : "(unbekanntes Produkt)"));
+  text.appendChild(elementBauen("div", "klein",
+    "Gezählt: " + zeile.bestand_ist + " Stück · Kapazität " + fach.kapazitaet + " · Platz für " + platzFrei));
+  kopf.appendChild(text);
+  karte.appendChild(kopf);
+
+  const koerper = elementBauen("div", "zaehl-koerper");
+  karte.appendChild(koerper);
+
+  const steuerung = elementBauen("div", "auffuell-steuerung");
+  const minus = elementBauen("button", "knopf knopf-hell auffuell-taste", "−");
+  minus.type = "button";
+  minus.setAttribute("aria-label", "Eine weniger");
+  const eingabe = elementBauen("input", "eingabe auffuell-zahl");
+  eingabe.type = "text";
+  eingabe.inputMode = "numeric";
+  eingabe.autocomplete = "off";
+  eingabe.setAttribute("aria-label", "Auffüllmenge Fach " + fach.nummer);
+  const plus = elementBauen("button", "knopf knopf-hell auffuell-taste", "+");
+  plus.type = "button";
+  plus.setAttribute("aria-label", "Eine mehr");
+  steuerung.appendChild(minus);
+  steuerung.appendChild(eingabe);
+  steuerung.appendChild(plus);
+  koerper.appendChild(steuerung);
+
+  const maximum = elementBauen("button", "knopf knopf-hell knopf-klein", "Auf Maximum auffüllen");
+  maximum.type = "button";
+  koerper.appendChild(maximum);
+
+  const danach = elementBauen("p", "klein auffuell-danach");
+  koerper.appendChild(danach);
+  const hinweis = elementBauen("p", "klein warnung-text");
+  hinweis.setAttribute("role", "alert");
+  koerper.appendChild(hinweis);
+
+  function anzeigeAktualisieren() {
+    const menge = zeile.auffuellmenge || 0;
+    const nachher = zeile.bestand_ist + menge;
+    danach.textContent = platzFrei === 0
+      ? "Das Fach ist voll."
+      : "Danach im Fach: " + nachher + " von " + fach.kapazitaet + " Stück";
+    minus.disabled = menge <= 0;
+    plus.disabled = menge >= platzFrei;
+    maximum.disabled = menge >= platzFrei;
+    karte.classList.toggle("fertig", menge > 0);
+    const mindest = produkt ? produkt.mindestbestand : 0;
+    if (produkt && nachher < mindest) {
+      hinweis.textContent = "Danach liegen nur " + nachher + " Stück im Fach. Das ist unter dem Mindestbestand (" + mindest + ").";
+    } else if (hinweis.dataset.grenze !== "1") {
+      hinweis.textContent = "";
+    }
+  }
+
+  // Setzt die Menge (nie unter 0, nie über den freien Platz) und speichert sie.
+  function mengeSetzen(neu, eingabeUeberschreiben) {
+    hinweis.dataset.grenze = "0";
+    if (neu > platzFrei) {
+      neu = platzFrei;
+      eingabeUeberschreiben = true;
+      hinweis.textContent = "Es passen höchstens " + platzFrei + " Stück hinein. Die Menge wurde auf " + platzFrei + " begrenzt.";
+      hinweis.dataset.grenze = "1";
+    } else if (neu < 0) {
+      neu = 0;
+      eingabeUeberschreiben = true;
+    } else {
+      hinweis.textContent = "";
+    }
+    if (neu !== (zeile.auffuellmenge || 0)) besuchAuffuellmengeSpeichern(zeile, neu);
+    if (eingabeUeberschreiben) eingabe.value = String(neu);
+    anzeigeAktualisieren();
+    beiAenderung();
+  }
+
+  minus.addEventListener("click", () => mengeSetzen((zeile.auffuellmenge || 0) - 1, true));
+  plus.addEventListener("click", () => mengeSetzen((zeile.auffuellmenge || 0) + 1, true));
+  maximum.addEventListener("click", () => mengeSetzen(platzFrei, true));
+
+  eingabe.addEventListener("input", () => {
+    const wert = eingabe.value.trim();
+    if (wert === "") {
+      hinweis.textContent = "";
+      return;   // beim Verlassen des Feldes wird die gespeicherte Menge wieder angezeigt
+    }
+    if (!/^\d+$/.test(wert)) {
+      hinweis.dataset.grenze = "1";
+      hinweis.textContent = "Bitte gib eine ganze Zahl ein.";
+      return;
+    }
+    mengeSetzen(Number(wert), false);
+  });
+  eingabe.addEventListener("blur", () => {
+    hinweis.dataset.grenze = "0";
+    eingabe.value = String(zeile.auffuellmenge || 0);
+    anzeigeAktualisieren();
+  });
+
+  // Wurde der Bestand in Schritt 1 nachträglich kleiner gezählt, passt die alte Menge vielleicht nicht mehr.
+  if ((zeile.auffuellmenge || 0) > platzFrei) {
+    besuchAuffuellmengeSpeichern(zeile, platzFrei);
+    hinweis.dataset.grenze = "1";
+    hinweis.textContent = "Die Menge wurde auf " + platzFrei + " begrenzt, weil im Fach nur so viel Platz ist.";
+  }
+  eingabe.value = String(zeile.auffuellmenge || 0);
+  const gesperrt = platzFrei === 0;
+  eingabe.disabled = gesperrt;
+  anzeigeAktualisieren();
+  return karte;
 }
