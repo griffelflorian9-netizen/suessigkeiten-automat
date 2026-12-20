@@ -610,3 +610,89 @@ body {
   color: #6b5a48;
   font-size: 0.9rem;
 }
+
+/* ---------- Besuchs-Modus ---------- */
+.fortschritt h2 {
+  margin: 8px 0 6px;
+}
+
+.schrittpunkte {
+  display: flex;
+  gap: 10px;
+}
+
+.schrittpunkt {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  background: #efe6da;
+  color: #6b5a48;
+}
+
+.schrittpunkt.fertig {
+  background: #2e7d32;
+  color: #ffffff;
+}
+
+.schrittpunkt.aktuell {
+  background: #b3261e;
+  color: #ffffff;
+}
+
+.zaehl-fortschritt {
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.zaehlkarte {
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.zaehlkarte.fertig {
+  border-color: #b7dfc1;
+  background: #f4fbf6;
+}
+
+.zaehl-kopf {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.zaehl-koerper .knopf {
+  width: 100%;
+}
+
+.zaehl-koerper .knopf-klein {
+  width: auto;
+}
+
+.zaehl-ergebnis {
+  font-weight: 700;
+  margin: 0 0 4px;
+}
+
+.warnung {
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  background: #fff4e0;
+  border: 1px solid #f0cf8f;
+  border-radius: 10px;
+  color: #7a4b00;
+  font-weight: 600;
+}
+
+.knopf:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

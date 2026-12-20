@@ -49,3 +49,12 @@ function datumAlsIso(datum) {
 function heuteAlsIso() {
   return datumAlsIso(new Date());
 }
+
+// Zeitpunkt (z. B. "2026-12-20T13:30:00.000Z") als "20.12.2026, 14:30" in der Ortszeit des Geräts
+function datumZeitAnzeigen(isoZeit) {
+  const d = new Date(isoZeit);
+  if (isNaN(d.getTime())) return "";
+  const stunde = String(d.getHours()).padStart(2, "0");
+  const minute = String(d.getMinutes()).padStart(2, "0");
+  return datumAnzeigen(datumAlsIso(d)) + ", " + stunde + ":" + minute;
+}

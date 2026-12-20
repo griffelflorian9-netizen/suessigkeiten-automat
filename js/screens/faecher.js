@@ -295,6 +295,15 @@ async function faecherFormularZeigen(fachId) {
       return;
     }
 
+    // Während ein Besuch unfertig ist, darf sich die Belegung nicht ändern, sonst passen die Zahlen nicht mehr.
+    if (getauscht || !aktuellesProdukt) {
+      const offenerBesuch = await besuchEntwurfLaden();
+      if (offenerBesuch) {
+        fehler.textContent = "Es gibt einen unfertigen Besuch. Schließe oder verwirf ihn zuerst (Menü „Besuch“), bevor du das Produkt eines Fachs änderst.";
+        return;
+      }
+    }
+
     if (getauscht && aktuellesProdukt && fach.bestand_aktuell > 0) {
       const weiter = confirm(
         "Fach " + fach.nummer + " enthält laut App noch " + fach.bestand_aktuell + " Stück „" + aktuellesProdukt.name +
