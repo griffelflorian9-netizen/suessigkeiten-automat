@@ -267,3 +267,28 @@ function schwundKostenBerechnen(menge, einkaufspreis) {
   stueckzahlPruefen(menge, "Die Schwundmenge");
   return aufCentRunden(menge * einkaufspreis);
 }
+
+// ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
+
+// Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.
+// zeilen: Liste mit { verkauf_berechnet, umsatz_berechnet, auffuellmenge, schwund_menge }.
+// Fehlende oder ungültige Zahlen zählen als 0. Der Umsatz wird auf Cent gerundet.
+function besuchSummen(zeilen) {
+  const zahl = (wert) => (typeof wert === "number" && isFinite(wert) ? wert : 0);
+  let verkauf = 0;
+  let umsatz = 0;
+  let auffuellung = 0;
+  let schwund = 0;
+  for (const z of zeilen || []) {
+    verkauf += zahl(z.verkauf_berechnet);
+    umsatz += zahl(z.umsatz_berechnet);
+    auffuellung += zahl(z.auffuellmenge);
+    schwund += zahl(z.schwund_menge);
+  }
+  return {
+    verkaufStueck: verkauf,
+    umsatz: aufCentRunden(umsatz),
+    auffuellStueck: auffuellung,
+    schwundStueck: schwund
+  };
+}

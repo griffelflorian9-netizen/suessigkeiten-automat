@@ -242,5 +242,32 @@ const ANALYTICS_TESTS = [
   } },
   { name: "Schwundkosten: 2 Stück à 0,5333 € = 1,07 € (auf Cent gerundet)", lauf() {
     gleich(schwundKostenBerechnen(2, 0.5333), 1.07);
+  } },
+  // ----- Summen eines Besuchs (Besuchsprotokoll) -----
+  { name: "Besuchssummen: zwei Fächer ergeben 5 Stück, 5,40 €, 3 aufgefüllt, 1 Schwund", lauf() {
+    const s = besuchSummen([
+      { verkauf_berechnet: 3, umsatz_berechnet: 3.0, auffuellmenge: 3, schwund_menge: 0 },
+      { verkauf_berechnet: 2, umsatz_berechnet: 2.4, auffuellmenge: 0, schwund_menge: 1 }
+    ]);
+    gleich(s.verkaufStueck, 5);
+    gleich(s.umsatz, 5.4);
+    gleich(s.auffuellStueck, 3);
+    gleich(s.schwundStueck, 1);
+  } },
+  { name: "Besuchssummen: leere Liste und fehlende Werte ergeben 0; Umsatz wird auf Cent gerundet", lauf() {
+    const leer = besuchSummen([]);
+    gleich(leer.verkaufStueck, 0);
+    gleich(leer.umsatz, 0);
+    gleich(leer.auffuellStueck, 0);
+    gleich(leer.schwundStueck, 0);
+    const teils = besuchSummen([
+      { verkauf_berechnet: null, umsatz_berechnet: undefined, auffuellmenge: 2 },
+      { verkauf_berechnet: 1, umsatz_berechnet: 0.1 + 0.2, schwund_menge: 0 }
+    ]);
+    gleich(teils.verkaufStueck, 1);
+    gleich(teils.umsatz, 0.3);
+    gleich(teils.auffuellStueck, 2);
+    gleich(teils.schwundStueck, 0);
+    gleich(besuchSummen(null).verkaufStueck, 0);
   } }
 ];

@@ -899,3 +899,48 @@ textarea.eingabe {
 .warnungsliste {
   margin-top: 10px;
 }
+
+/* ---------- Besuchsprotokoll ---------- */
+.protokoll-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.protokoll-eintrag {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.protokoll-eintrag:active {
+  background: #f1e9df;
+}
+
+.protokoll-eintrag.storniert {
+  border-style: dashed;
+  color: #6b5c4d;
+}
+
+.protokoll-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.protokoll-zeile {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
