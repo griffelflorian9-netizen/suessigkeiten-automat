@@ -1,6 +1,7 @@
 // Besuchsprotokoll: Liste aller gespeicherten Besuche mit Datum, Verkauf und Kassendifferenz.
 // Tippen auf einen Besuch öffnet die Detailansicht mit allen Fächern und Preisen.
-// Entwürfe (unfertige Besuche) erscheinen hier nicht. Korrigieren und Stornieren kommen in den Schritten 21 und 22.
+// Entwürfe (unfertige Besuche) erscheinen hier nicht.
+// Den jeweils letzten Besuch kann man stornieren (Schritt 21). Korrigieren folgt in Schritt 22.
 
 let protokollPlatz = null;
 let protokollMeldung = "";
@@ -118,6 +119,7 @@ async function protokollDetailZeigen(besuchId) {
   let zeilen;
   let produkte;
   let faecher;
+  let alleBesuche;
   let toleranzProzent;
   let toleranzEuro;
   try {
@@ -125,6 +127,7 @@ async function protokollDetailZeigen(besuchId) {
     zeilen = await db.besuchszeilen.where("besuch_id").equals(besuchId).toArray();
     produkte = await db.produkte.toArray();
     faecher = await db.faecher.toArray();
+    alleBesuche = await db.besuche.toArray();
     toleranzProzent = await einstellungLesen("kassentoleranz_prozent");
     toleranzEuro = await einstellungLesen("kassentoleranz_euro");
   } catch (fehler) {
@@ -250,9 +253,102 @@ async function protokollDetailZeigen(besuchId) {
   }
   platz.appendChild(faecherKarte);
 
+  // ----- Aktionen (Stornieren) -----
   if (besuch.status === "abgeschlossen") {
-    platz.appendChild(elementBauen("p", "klein",
-      "Diesen Besuch korrigieren oder stornieren kannst du in den nächsten Schritten."));
+    const letzterAbgeschlossener = alleBesuche
+      .filter((b) => b.status === "abgeschlossen")
+      .sort((a, b) => (a.datum_zeit !== b.datum_zeit ? (a.datum_zeit < b.datum_zeit ? 1 : -1) : b.id - a.id))[0];
+    const istLetzter = !!letzterAbgeschlossener && letzterAbgeschlossener.id === besuch.id;
+
+    const aktionKarte = elementBauen("section", "karte");
+    aktionKarte.appendChild(elementBauen("h2", "", "Aktionen"));
+    if (istLetzter) {
+      aktionKarte.appendChild(elementBauen("p", "klein",
+        "Stornieren bedeutet: Der Besuch bleibt im Protokoll sichtbar, zählt aber nicht mehr. Die Fachbestände gehen auf den Stand vor diesem Besuch zurück, " +
+        "die Auffüllung wird im Lager zurückgebucht und die Schwund-Einträge dieses Besuchs werden entfernt."));
+      aktionKarte.appendChild(elementBauen("p", "klein", "Korrigieren von Werten folgt im nächsten Schritt."));
+
+      const meldung = elementBauen("p", "meldung");
+      meldung.setAttribute("role", "alert");
+      const storno = elementBauen("button", "knopf knopf-hell", "Besuch stornieren");
+      storno.type = "button";
+      storno.addEventListener("click", async () => {
+        meldung.textContent = "";
+        const summen = besuchSummen(zeilen);
+        const sicher = confirm(
+          "Diesen Besuch stornieren?\n\n" +
+          "Der Besuch bleibt im Protokoll sichtbar, zählt aber nicht mehr.\n\n" +
+          "• Verkauf rückgängig: " + summen.verkaufStueck + " Stück (" + euroText(summen.umsatz) + ")\n" +
+          "• Auffüllung aus dem Lager wird zurückgebucht: " + summen.auffuellStueck + " Stück\n" +
+          "• Fachbestände gehen auf den Stand vor diesem Besuch zurück\n" +
+          "• Schwund-Einträge dieses Besuchs werden entfernt\n\n" +
+          "Das lässt sich nicht rückgängig machen."
+        );
+        if (!sicher) return;
+        storno.disabled = true;
+        try {
+          await protokollBesuchStornieren(besuch.id);
+        } catch (fehler) {
+          storno.disabled = false;
+          meldung.textContent = "Der Besuch wurde NICHT storniert: " + fehler.message;
+          return;
+        }
+        protokollMeldung = "Der Besuch wurde storniert. ✅ Die Fachbestände sind wieder auf dem Stand vor diesem Besuch.";
+        protokollListeZeigen();
+      });
+      aktionKarte.appendChild(storno);
+      aktionKarte.appendChild(meldung);
+    } else {
+      aktionKarte.appendChild(elementBauen("p", "klein",
+        "Nur der jeweils letzte gespeicherte Besuch lässt sich einfach stornieren. Frühere Besuche kannst du im nächsten Schritt korrigieren; " +
+        "dabei werden alle Folgebesuche neu berechnet."));
+    }
+    platz.appendChild(aktionKarte);
   }
   platz.appendChild(zurueckKnopfBauen());
+}
+
+// Storniert den letzten abgeschlossenen Besuch:
+// Status auf "storniert", Fachbestände auf den Stand vor dem Besuch zurück, Schwund-Einträge des Besuchs entfernen.
+// Die Auffüllung zählt danach nicht mehr als Abgang im Lager (das Lager wird aus den abgeschlossenen Besuchen berechnet).
+async function protokollBesuchStornieren(besuchId) {
+  const entwurf = await besuchEntwurfLaden();
+  if (entwurf) {
+    throw new Error("Es gibt einen unfertigen Besuch. Schließe oder verwirf ihn zuerst unter „Besuch“.");
+  }
+
+  const alleBesuche = await db.besuche.toArray();
+  const letzter = alleBesuche
+    .filter((b) => b.status === "abgeschlossen")
+    .sort((a, b) => (a.datum_zeit !== b.datum_zeit ? (a.datum_zeit < b.datum_zeit ? 1 : -1) : b.id - a.id))[0];
+  if (!letzter || letzter.id !== besuchId) {
+    throw new Error("Nur der jeweils letzte gespeicherte Besuch lässt sich stornieren.");
+  }
+
+  let altText = "";
+  let anzahlFaecher = 0;
+  let anzahlSchwund = 0;
+  await db.transaction("rw", db.besuche, db.besuchszeilen, db.faecher, db.schwund, async () => {
+    const besuch = await db.besuche.get(besuchId);
+    if (!besuch || besuch.status !== "abgeschlossen") throw new Error("Dieser Besuch ist nicht mehr offen.");
+    const zeilen = await db.besuchszeilen.where("besuch_id").equals(besuchId).toArray();
+    const summen = besuchSummen(zeilen);
+    altText = "Status: abgeschlossen; Verkauf: " + summen.verkaufStueck + " Stück; Umsatz: " +
+      euroText(summen.umsatz) + "; Kassendifferenz: " + protokollDifferenzText(besuch.kassendifferenz);
+
+    for (const zeile of zeilen) {
+      const fach = await db.faecher.get(zeile.fach_id);
+      // Nur zurückbuchen, wenn das Fach noch dasselbe Produkt hat (sonst würde das falsche Produkt geändert).
+      if (fach && fach.produkt_id === zeile.produkt_id) {
+        await db.faecher.update(fach.id, { bestand_aktuell: zeile.bestand_erwartet });
+        anzahlFaecher++;
+      }
+    }
+    anzahlSchwund = await db.schwund.where("besuch_id").equals(besuchId).count();
+    await db.schwund.where("besuch_id").equals(besuchId).delete();
+    await db.besuche.update(besuchId, { status: "storniert", storniert_am: jetztAlsIso() });
+  });
+
+  await protokollSchreiben("Besuch", besuchId, "storniert", altText,
+    "Status: storniert; Fachbestände wie vor dem Besuch (" + anzahlFaecher + " Fächer); Schwund-Einträge entfernt: " + anzahlSchwund, "");
 }
