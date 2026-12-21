@@ -27,13 +27,15 @@
 
   <script src="js/analytics.js"></script>
   <script src="js/checks.js"></script>
+  <script src="js/backup.js"></script>
   <script src="tests/analytics-tests.js"></script>
   <script src="tests/checks-tests.js"></script>
+  <script src="tests/backup-tests.js"></script>
   <script>
     (function () {
       const liste = document.getElementById("liste");
       let bestanden = 0;
-      const ALLE_TESTS = ANALYTICS_TESTS.concat(CHECKS_TESTS);
+      const ALLE_TESTS = ANALYTICS_TESTS.concat(CHECKS_TESTS, BACKUP_TESTS);
       ALLE_TESTS.forEach(function (test) {
         const punkt = document.createElement("li");
         punkt.textContent = test.name;
