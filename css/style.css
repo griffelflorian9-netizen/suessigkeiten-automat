@@ -944,3 +944,41 @@ textarea.eingabe {
   margin-top: 4px;
   flex-wrap: wrap;
 }
+
+/* ---------- Änderungsprotokoll ---------- */
+.aenderungs-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aenderung-eintrag {
+  background: #ffffff;
+  border: 1px solid #d9cfc2;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.aenderung-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.aenderung-neu {
+  background: #e6f4ea;
+  color: #1e5a2e;
+}
+
+.aenderung-geaendert {
+  background: #eef4fb;
+  color: #1f3f63;
+}
+
+.aenderung-geloescht {
+  background: #fdeceb;
+  color: #8c1d18;
+}

@@ -130,6 +130,30 @@ async function einstellungSchreiben(schluessel, wert) {
   await db.einstellungen.put({ schluessel: schluessel, wert: wert });
 }
 
+// ---------- Änderungsprotokoll ----------
+// Schreibt einen Eintrag ins Änderungsprotokoll (wer, was, wann, alt, neu).
+// Wird bei jeder Änderung an Daten aufgerufen.
+// objektTyp z. B. "Produkt", "Fach", "Wareneingang", "Schwund", "Besuch".
+// aktion: "neu", "geändert", "gelöscht", "storniert".
+// altWert / neuWert: Text oder null. begruendung: Text oder "".
+// Ein Fehler beim Protokoll soll die eigentliche Änderung nicht verhindern.
+async function protokollSchreiben(objektTyp, objektId, aktion, altWert, neuWert, begruendung) {
+  try {
+    await db.aenderungsprotokoll.add({
+      zeitpunkt: jetztAlsIso(),
+      wer: "Admin",
+      objekt_typ: objektTyp,
+      objekt_id: objektId === undefined ? null : objektId,
+      aktion: aktion,
+      alt_wert: altWert === undefined ? null : altWert,
+      neu_wert: neuWert === undefined ? null : neuWert,
+      begruendung: begruendung || ""
+    });
+  } catch (fehler) {
+    console.error("Änderungsprotokoll konnte nicht geschrieben werden:", fehler);
+  }
+}
+
 // Kurzer Selbsttest: schreibt einen Testeintrag, liest ihn und löscht ihn wieder.
 async function datenbankSelbsttest() {
   const id = await db.produkte.add({ name: "__TEST__", aktiv: false });

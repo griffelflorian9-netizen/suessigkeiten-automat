@@ -329,9 +329,29 @@ async function produkteFormularZeigen(id) {
     }
 
     speichern.disabled = true;
+    let neueProduktId = null;
+    let protokollAlt = null;
+    let protokollNeu = null;
+    let protokollGrund = "";
     try {
       if (produkt) {
         werte.aktiv = aktiv.checked;
+        // Welche Felder haben sich geändert? Nur die geänderten kommen ins Änderungsprotokoll.
+        const vorher = [];
+        const nachher = [];
+        const feldVergleichen = (name, alt, neu) => {
+          if (alt !== neu) { vorher.push(name + ": " + alt); nachher.push(name + ": " + neu); }
+        };
+        feldVergleichen("Name", produkt.name, werte.name);
+        feldVergleichen("Einkaufspreis", euroText(produkt.einkaufspreis_aktuell), euroText(werte.einkaufspreis_aktuell));
+        feldVergleichen("Verkaufspreis", euroText(produkt.verkaufspreis_aktuell), euroText(werte.verkaufspreis_aktuell));
+        feldVergleichen("Mindestbestand", String(produkt.mindestbestand), String(werte.mindestbestand));
+        feldVergleichen("MHD", produkt.mhd_grob ? datumAnzeigen(produkt.mhd_grob) : "–",
+          werte.mhd_grob ? datumAnzeigen(werte.mhd_grob) : "–");
+        feldVergleichen("aktiv", produkt.aktiv !== false ? "ja" : "nein", werte.aktiv ? "ja" : "nein");
+        if (neuesFoto !== undefined) {
+          feldVergleichen("Foto", produkt.foto ? "vorhanden" : "keins", werte.foto ? "vorhanden" : "keins");
+        }
         // Produkt und Preishistorie werden zusammen gespeichert (ganz oder gar nicht).
         await db.transaction("rw", db.produkte, db.preishistorie, async () => {
           await db.produkte.update(produkt.id, werte);
@@ -339,17 +359,34 @@ async function produkteFormularZeigen(id) {
             await preisEintragen(produkt.id, aenderung.art, aenderung.preis, pruefung.gueltigAb);
           }
         });
+        if (vorher.length > 0) {
+          protokollAlt = vorher.join("; ");
+          protokollNeu = nachher.join("; ");
+          protokollGrund = pruefung.preisAenderungen.length > 0
+            ? "Preisänderung, gültig ab " + datumAnzeigen(pruefung.gueltigAb)
+            : "";
+        }
       } else {
         werte.aktiv = true;
         if (werte.foto === undefined) werte.foto = null;
         const heute = heuteAlsIso();
         await db.transaction("rw", db.produkte, db.preishistorie, async () => {
-          const neueId = await db.produkte.add(werte);
+          neueProduktId = await db.produkte.add(werte);
           await db.preishistorie.bulkAdd([
-            { produkt_id: neueId, art: "Einkauf", preis: werte.einkaufspreis_aktuell, gueltig_ab: heute },
-            { produkt_id: neueId, art: "Verkauf", preis: werte.verkaufspreis_aktuell, gueltig_ab: heute }
+            { produkt_id: neueProduktId, art: "Einkauf", preis: werte.einkaufspreis_aktuell, gueltig_ab: heute },
+            { produkt_id: neueProduktId, art: "Verkauf", preis: werte.verkaufspreis_aktuell, gueltig_ab: heute }
           ]);
         });
+        protokollNeu = "Name: " + werte.name +
+          "; Einkaufspreis: " + euroText(werte.einkaufspreis_aktuell) +
+          "; Verkaufspreis: " + euroText(werte.verkaufspreis_aktuell) +
+          "; Mindestbestand: " + werte.mindestbestand +
+          "; MHD: " + (werte.mhd_grob ? datumAnzeigen(werte.mhd_grob) : "–") + "; aktiv: ja";
+      }
+      if (produkt && protokollNeu !== null) {
+        await protokollSchreiben("Produkt", produkt.id, "geändert", protokollAlt, protokollNeu, protokollGrund);
+      } else if (!produkt && neueProduktId !== null) {
+        await protokollSchreiben("Produkt", neueProduktId, "neu", null, protokollNeu, "");
       }
       produkteMeldung = "„" + werte.name + "“ wurde gespeichert. ✅";
       produkteListeZeigen();

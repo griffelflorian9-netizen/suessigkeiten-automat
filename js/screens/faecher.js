@@ -312,6 +312,16 @@ async function faecherFormularZeigen(fachId) {
       if (!weiter) return;
     }
 
+    // Welche Felder ändern sich? Für das Änderungsprotokoll.
+    const protokollVorher = [];
+    const protokollNachher = [];
+    const feldVergleichen = (name, alt, neu) => {
+      if (alt !== neu) { protokollVorher.push(name + ": " + alt); protokollNachher.push(name + ": " + neu); }
+    };
+    feldVergleichen("Produkt", aktuellesProdukt ? aktuellesProdukt.name : "kein Produkt", neuesProdukt.name);
+    feldVergleichen("Kapazität", String(fach.kapazitaet), String(neueKapazitaet));
+    feldVergleichen("Bestand", String(fach.bestand_aktuell), String(neuerBestand));
+
     speichern.disabled = true;
     try {
       const heute = heuteAlsIso();
@@ -346,6 +356,10 @@ async function faecherFormularZeigen(fachId) {
           bestand_aktuell: neuerBestand
         });
       });
+      if (protokollVorher.length > 0) {
+        await protokollSchreiben("Fach", fach.id, "geändert",
+          protokollVorher.join("; "), protokollNachher.join("; "), getauscht && aktuellesProdukt ? "Produktwechsel" : "");
+      }
       faecherMeldung = "Fach " + fach.nummer + " wurde gespeichert. ✅";
       faecherUebersichtZeigen();
     } catch (fehlerObjekt) {

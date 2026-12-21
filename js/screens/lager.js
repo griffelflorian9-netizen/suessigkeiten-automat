@@ -193,6 +193,9 @@ async function lagerUebersichtZeigen() {
           alert("Der Wareneingang konnte nicht gelöscht werden: " + fehler.message);
           return;
         }
+        await protokollSchreiben("Wareneingang", e.id, "gelöscht",
+          "Produkt: " + (produkt ? produkt.name : "(unbekanntes Produkt)") + "; Menge: " + e.menge +
+          " Stück; Einkaufspreis: " + euroText(e.einkaufspreis_pro_stueck) + " pro Stück; Datum: " + datumAnzeigen(e.datum), null, "");
         lagerMeldung = "Der Wareneingang wurde gelöscht.";
         lagerUebersichtZeigen();
       });
@@ -255,6 +258,10 @@ async function lagerUebersichtZeigen() {
             alert("Der Schwund-Eintrag konnte nicht gelöscht werden: " + fehler.message);
             return;
           }
+          await protokollSchreiben("Schwund", s.id, "gelöscht",
+            "Produkt: " + (produkt ? produkt.name : "(unbekanntes Produkt)") + "; Menge: " + s.menge +
+            " Stück; Grund: " + s.grund + "; Ort: " + (s.ort === "Lager" ? "Lager" : "Automat" + (fach ? " Fach " + fach.nummer : "")) +
+            "; Datum: " + datumAnzeigen(s.datum), null, "");
           lagerMeldung = "Der Schwund-Eintrag wurde gelöscht.";
           lagerUebersichtZeigen();
         });
@@ -445,8 +452,9 @@ async function lagerFormularZeigen() {
     }
 
     speichern.disabled = true;
+    let neuerEingangId = null;
     try {
-      await db.wareneingaenge.add({
+      neuerEingangId = await db.wareneingaenge.add({
         datum: tag,
         produkt_id: Number(auswahl.value),
         menge: werte.menge,
@@ -459,6 +467,10 @@ async function lagerFormularZeigen() {
       return;
     }
     const produkt = produktNachId[auswahl.value];
+    await protokollSchreiben("Wareneingang", neuerEingangId, "neu", null,
+      "Produkt: " + (produkt ? produkt.name : "(unbekanntes Produkt)") + "; Menge: " + werte.menge +
+      " Stück; Einkaufspreis: " + euroText(werte.proStueck) + " pro Stück (gesamt " + euroText(werte.gesamt) +
+      "); Datum: " + datumAnzeigen(tag), "");
     lagerMeldung = "Wareneingang gespeichert: " + werte.menge + " Stück " + (produkt ? produkt.name : "") + ". ✅";
     lagerUebersichtZeigen();
   });
@@ -637,8 +649,9 @@ async function lagerSchwundFormularZeigen() {
         if (!weiter) return;
       }
       speichern.disabled = true;
+      let neuerSchwundId = null;
       try {
-        await db.schwund.add({
+        neuerSchwundId = await db.schwund.add({
           datum: tag,
           produkt_id: produktId,
           menge: schwundMenge,
@@ -650,6 +663,9 @@ async function lagerSchwundFormularZeigen() {
         fehler.textContent = "Speichern fehlgeschlagen: " + fehlerObjekt.message;
         return;
       }
+      await protokollSchreiben("Schwund", neuerSchwundId, "neu", null,
+        "Produkt: " + (produkt ? produkt.name : "(unbekanntes Produkt)") + "; Menge: " + schwundMenge +
+        " Stück; Grund: " + grund.value + "; Ort: Lager; Datum: " + datumAnzeigen(tag), "");
       lagerMeldung = "Schwund gespeichert: " + schwundMenge + " Stück " + (produkt ? produkt.name : "") +
         " (" + grund.value + ", Lager). ✅";
       lagerUebersichtZeigen();
@@ -681,6 +697,7 @@ async function lagerSchwundFormularZeigen() {
     }
     const produkt = produktNachId[fach.produkt_id];
     speichern.disabled = true;
+    let neuerSchwundId = null;
     try {
       await db.transaction("rw", db.schwund, db.faecher, async () => {
         const fachJetzt = await db.faecher.get(fachId);
@@ -688,7 +705,7 @@ async function lagerSchwundFormularZeigen() {
           throw new Error("Das Fach wurde inzwischen geändert. Bitte lade die Seite neu.");
         }
         await db.faecher.update(fachId, { bestand_aktuell: fachJetzt.bestand_aktuell - schwundMenge });
-        await db.schwund.add({
+        neuerSchwundId = await db.schwund.add({
           datum: tag,
           produkt_id: fachJetzt.produkt_id,
           fach_id: fachId,
@@ -702,6 +719,9 @@ async function lagerSchwundFormularZeigen() {
       fehler.textContent = "Speichern fehlgeschlagen: " + fehlerObjekt.message;
       return;
     }
+    await protokollSchreiben("Schwund", neuerSchwundId, "neu", null,
+      "Produkt: " + (produkt ? produkt.name : "(unbekanntes Produkt)") + "; Menge: " + schwundMenge +
+      " Stück; Grund: " + grund.value + "; Ort: Automat Fach " + fach.nummer + "; Datum: " + datumAnzeigen(tag), "");
     lagerMeldung = "Schwund gespeichert: " + schwundMenge + " Stück " + (produkt ? produkt.name : "") +
       " (" + grund.value + ", Automat Fach " + fach.nummer + "). Der Bestand im Fach ist jetzt " + (fach.bestand_aktuell - schwundMenge) + ". ✅";
     lagerUebersichtZeigen();

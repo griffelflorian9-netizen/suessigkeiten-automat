@@ -1347,4 +1347,10 @@ async function besuchAbschliessen(besuchId, notizText) {
       abgeschlossen_am: jetztAlsIso()
     });
   });
+
+  // Eintrag ins Änderungsprotokoll (der Besuch ist neu und abgeschlossen).
+  await protokollSchreiben("Besuch", besuchId, "neu", null,
+    "Datum: " + datumZeitAnzeigen(besuch.datum_zeit) + "; Verkauf: " + daten.verkaufGesamt + " Stück; Umsatz: " +
+    euroText(daten.umsatzGesamt) + "; Auffüllung: " + daten.auffuellGesamt + " Stück; Schwund: " +
+    daten.schwundGesamt + " Stück; Kassendifferenz: " + (daten.differenz > 0 ? "+" : "") + euroText(daten.differenz), "");
 }
