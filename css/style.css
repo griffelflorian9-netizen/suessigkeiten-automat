@@ -894,3 +894,8 @@ textarea.eingabe {
 .schwund-box .feld {
   margin-top: 8px;
 }
+
+/* ---------- Warnungen (Cockpit und Auswertungen) ---------- */
+.warnungsliste {
+  margin-top: 10px;
+}

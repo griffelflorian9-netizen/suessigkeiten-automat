@@ -2,7 +2,7 @@
 // WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen
 // (und in js/app.js die APP_VERSION gleich mitändern)!
 // Sonst zeigt das Handy weiterhin die alte Version.
-const VERSION = "v16";
+const VERSION = "v17";
 const CACHE_NAME = "suessigkeiten-automat-" + VERSION;
 
 // Alle Dateien, die offline verfügbar sein müssen.
@@ -19,6 +19,7 @@ const DATEIEN = [
   "./js/analytics.js",
   "./js/checks.js",
   "./js/foto.js",
+  "./js/warnungen.js",
   "./js/screens/cockpit.js",
   "./js/screens/besuch.js",
   "./js/screens/faecher.js",

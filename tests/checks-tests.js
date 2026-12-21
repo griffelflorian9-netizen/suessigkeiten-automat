@@ -153,5 +153,56 @@ const CHECKS_TESTS = [
   } },
   { name: "Schwundgründe: abgelaufen, beschädigt, Sonstiges", lauf() {
     gleich(SCHWUND_GRUENDE, ["abgelaufen", "beschädigt", "Sonstiges"]);
+  } },
+  // ----- Warnungen für Cockpit und Auswertungen -----
+  { name: "Warnungen: MHD abgelaufen, MHD bald, Mindestbestand – in dieser Reihenfolge, mit Fachangabe", lauf() {
+    const faecher = [
+      { nummer: 1, produkt_id: 11, bestand_aktuell: 2, kapazitaet: 10 },
+      { nummer: 2, produkt_id: 12, bestand_aktuell: 5, kapazitaet: 10 },
+      { nummer: 3, produkt_id: 13, bestand_aktuell: 4, kapazitaet: 10 },
+      { nummer: 4, produkt_id: null, bestand_aktuell: 0, kapazitaet: 10 }
+    ];
+    const produkte = [
+      { id: 11, name: "Gummibärchen", mindestbestand: 3, mhd_grob: null, aktiv: true },
+      { id: 12, name: "Lakritz", mindestbestand: 2, mhd_grob: "2026-12-15", aktiv: true },
+      { id: 13, name: "Schoko", mindestbestand: 2, mhd_grob: "2026-12-25", aktiv: true }
+    ];
+    const m = warnungenErmitteln(faecher, produkte, "2026-12-20");
+    gleich(m.map((x) => x.code), ["mhd-abgelaufen", "mhd-bald", "mindestbestand"]);
+    gleich(m.map((x) => x.stufe), ["warnung", "hinweis", "warnung"]);
+    gleich(m[0].text.includes("Fach 2"), true);
+    gleich(m[1].text.includes("Fach 3"), true);
+    gleich(m[2].text.includes("Fach 1") && m[2].text.includes("2 Stück") && m[2].text.includes("3"), true);
+  } },
+  { name: "Warnungen: dasselbe Produkt in zwei Fächern ergibt beim MHD nur eine Meldung mit beiden Fächern", lauf() {
+    const faecher = [
+      { nummer: 1, produkt_id: 7, bestand_aktuell: 5 },
+      { nummer: 4, produkt_id: 7, bestand_aktuell: 5 }
+    ];
+    const produkte = [{ id: 7, name: "Schoko", mindestbestand: 2, mhd_grob: "2026-12-15", aktiv: true }];
+    const m = warnungenErmitteln(faecher, produkte, "2026-12-20");
+    gleich(m.length, 1);
+    gleich(m[0].code, "mhd-abgelaufen");
+    gleich(m[0].text.includes("Fach 1, 4"), true);
+  } },
+  { name: "Warnungen: alles in Ordnung, Fach ohne Produkt und MHD genau in 14 Tagen → keine Meldungen", lauf() {
+    const faecher = [
+      { nummer: 1, produkt_id: 1, bestand_aktuell: 5 },
+      { nummer: 2, produkt_id: null, bestand_aktuell: 0 }
+    ];
+    const produkte = [{ id: 1, name: "Schoko", mindestbestand: 3, mhd_grob: "2027-01-03", aktiv: true }];
+    gleich(warnungenErmitteln(faecher, produkte, "2026-12-20"), []);
+  } },
+  { name: "Warnungen: aktives Produkt ohne Fach wird beim MHD genannt, inaktives Produkt ohne Fach nicht", lauf() {
+    const faecher = [{ nummer: 1, produkt_id: 1, bestand_aktuell: 5 }];
+    const produkte = [
+      { id: 1, name: "Schoko", mindestbestand: 3, mhd_grob: null, aktiv: true },
+      { id: 2, name: "Altware", mindestbestand: 1, mhd_grob: "2026-12-18", aktiv: false },
+      { id: 3, name: "Lagerware", mindestbestand: 1, mhd_grob: "2026-12-18", aktiv: true },
+      { id: 4, name: "__TEST__", mindestbestand: 1, mhd_grob: "2026-12-18", aktiv: true }
+    ];
+    const m = warnungenErmitteln(faecher, produkte, "2026-12-20");
+    gleich(m.length, 1);
+    gleich(m[0].text.includes("Lagerware") && m[0].text.includes("nicht im Automaten"), true);
   } }
 ];

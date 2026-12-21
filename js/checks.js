@@ -97,6 +97,64 @@ function pruefeAuffuellungGegenLager(produktName, auffuellSumme, lagerbestand) {
     "„" + produktName + "“: Du füllst " + auffuellSumme + " Stück auf, im Lager sind laut App aber nur " + lagerbestand + ".")];
 }
 
+// Warnungen für Cockpit und Auswertungen: Mindestbestand im Fach und MHD (abgelaufen oder bald).
+// Eingabe: faecher (nummer, produkt_id, bestand_aktuell), produkte (id, name, mindestbestand, mhd_grob, aktiv),
+// heuteIso ("JJJJ-MM-TT"). Produkte mit dem Namen "__TEST__" werden ignoriert.
+// Ergebnis: Liste mit { art, stufe, code, text, produktId, ... }
+// Reihenfolge: MHD abgelaufen, MHD bald, dann Mindestbestand. Dasselbe Produkt in mehreren Fächern
+// ergibt beim MHD nur eine Meldung (mit allen Fachnummern).
+function warnungenErmitteln(faecher, produkte, heuteIso) {
+  const produktNachId = {};
+  produkte.forEach((p) => { produktNachId[p.id] = p; });
+  const meldungen = [];
+
+  const faecherNachProdukt = {};
+  faecher
+    .filter((f) => f.produkt_id !== null && f.produkt_id !== undefined && produktNachId[f.produkt_id])
+    .sort((a, b) => a.nummer - b.nummer)
+    .forEach((f) => {
+      if (!faecherNachProdukt[f.produkt_id]) faecherNachProdukt[f.produkt_id] = [];
+      faecherNachProdukt[f.produkt_id].push(f.nummer);
+    });
+
+  // MHD: je Produkt einmal melden. Inaktive Produkte, die in keinem Fach mehr stecken, zählen nicht.
+  produkte.filter((p) => p.name !== "__TEST__").forEach((p) => {
+    const fachNummern = faecherNachProdukt[p.id] || [];
+    if (fachNummern.length === 0 && p.aktiv === false) return;
+    const mhd = pruefeMhd(p.name, p.mhd_grob, heuteIso);
+    if (mhd.length === 0) return;
+    const fachText = fachNummern.length > 0
+      ? " (Fach " + fachNummern.join(", ") + ")"
+      : " (nicht im Automaten)";
+    mhd.forEach((m) => meldungen.push({
+      art: "mhd", stufe: m.stufe, code: m.code, text: m.text + fachText,
+      produktId: p.id, fachNummern: fachNummern
+    }));
+  });
+
+  // Mindestbestand: gilt für den Bestand im Fach.
+  faecher
+    .filter((f) => f.produkt_id !== null && f.produkt_id !== undefined && produktNachId[f.produkt_id])
+    .sort((a, b) => a.nummer - b.nummer)
+    .forEach((f) => {
+      const p = produktNachId[f.produkt_id];
+      const mindest = p.mindestbestand || 0;
+      if (mindest <= 0 || f.bestand_aktuell >= mindest) return;
+      meldungen.push({
+        art: "mindestbestand", stufe: "warnung", code: "mindestbestand",
+        text: "Fach " + f.nummer + " („" + p.name + "“): Nur noch " + f.bestand_aktuell +
+          " Stück im Fach, der Mindestbestand ist " + mindest + ".",
+        produktId: p.id, fachNummer: f.nummer
+      });
+    });
+
+  const gruppe = (m) => (m.code === "mhd-abgelaufen" ? 0 : m.code === "mhd-bald" ? 1 : 2);
+  return meldungen.sort((a, b) => {
+    const unterschied = gruppe(a) - gruppe(b);
+    return unterschied !== 0 ? unterschied : a.text.localeCompare(b.text, "de");
+  });
+}
+
 // Schwund größer als der Bestand, aus dem er entnommen wird (Fach oder Lager).
 // Im Besuch verhindert die Eingabe zu große Mengen; im Lager ist es eine Warnung mit Rückfrage.
 function pruefeSchwundGegenBestand(ortBezeichnung, produktName, schwundMenge, bestand) {
