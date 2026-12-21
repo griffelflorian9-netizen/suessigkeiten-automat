@@ -4,7 +4,9 @@
 //   Lagerbestand = alle Wareneingänge − alles, was bei gespeicherten Besuchen aufgefüllt wurde − Schwund im Lager.
 // Der Einkaufspreis für die Auswertung ist der gleitende Durchschnitt aller Wareneingänge (analytics.js).
 //
-// Schwund erfassen kommt in Schritt 17. Die Auswertung (Abgänge durch Schwund im Lager) ist hier schon vorbereitet.
+// Schwund (abgelaufen, beschädigt, Sonstiges) kann hier für das Lager und den Automaten erfasst werden.
+// Schwund im Lager zählt als Abgang im Lagerbestand. Schwund im Automaten wird direkt im Besuch (Schritt 3)
+// erfasst oder hier mit Angabe des Fachs; dabei wird der Bestand im Fach sofort kleiner.
 
 let lagerPlatz = null;
 let lagerMeldung = "";
@@ -75,10 +77,14 @@ async function lagerUebersichtZeigen() {
   const meineNr = ++lagerZeichenNr;
   let produkte;
   let eingaenge;
+  let schwundEintraege;
+  let faecher;
   let daten;
   try {
     produkte = await db.produkte.toArray();
     eingaenge = await db.wareneingaenge.toArray();
+    schwundEintraege = await db.schwund.toArray();
+    faecher = await db.faecher.toArray();
     daten = await lagerDatenLaden();
   } catch (fehler) {
     platz.textContent = "";
@@ -89,6 +95,8 @@ async function lagerUebersichtZeigen() {
 
   const produktNachId = {};
   produkte.forEach((p) => { produktNachId[p.id] = p; });
+  const fachNachId = {};
+  faecher.forEach((f) => { fachNachId[f.id] = f; });
   const heute = heuteAlsIso();
 
   platz.textContent = "";
@@ -99,10 +107,16 @@ async function lagerUebersichtZeigen() {
     lagerMeldung = "";
   }
 
+  const aktionen = elementBauen("div", "lager-aktionen");
   const neu = elementBauen("button", "knopf knopf-gross", "+ Wareneingang erfassen");
   neu.type = "button";
   neu.addEventListener("click", () => lagerFormularZeigen());
-  platz.appendChild(neu);
+  aktionen.appendChild(neu);
+  const schwundNeu = elementBauen("button", "knopf knopf-gross", "+ Schwund erfassen");
+  schwundNeu.type = "button";
+  schwundNeu.addEventListener("click", () => lagerSchwundFormularZeigen());
+  aktionen.appendChild(schwundNeu);
+  platz.appendChild(aktionen);
 
   // ----- Lagerbestand je Produkt -----
   const bestandKarte = elementBauen("section", "karte");
@@ -191,6 +205,69 @@ async function lagerUebersichtZeigen() {
     }
   }
   platz.appendChild(verlaufKarte);
+
+  // ----- Letzte Schwund-Einträge -----
+  const schwundKarte = elementBauen("section", "karte");
+  schwundKarte.appendChild(elementBauen("h2", "", "Letzte Schwund-Einträge"));
+  if (schwundEintraege.length === 0) {
+    schwundKarte.appendChild(elementBauen("p", "klein",
+      "Noch kein Schwund erfasst. Abgelaufene, beschädigte oder sonst verlorene Ware kannst du hier eintragen."));
+  } else {
+    schwundEintraege.sort((a, b) => (a.datum !== b.datum ? (a.datum < b.datum ? 1 : -1) : b.id - a.id));
+    const liste = elementBauen("ul", "kasse-posten");
+    schwundEintraege.slice(0, 20).forEach((s) => {
+      const produkt = produktNachId[s.produkt_id];
+      const fach = s.ort === "Automat" && s.fach_id ? fachNachId[s.fach_id] : null;
+      const eintrag = elementBauen("li");
+      const zeile = elementBauen("div", "kasse-zeile");
+      zeile.appendChild(elementBauen("span", "", datumAnzeigen(s.datum) + " · " + (produkt ? produkt.name : "(unbekanntes Produkt)")));
+      zeile.appendChild(elementBauen("span", "kasse-wert", "−" + s.menge + " Stück"));
+      eintrag.appendChild(zeile);
+      let info = s.grund + " · " + (s.ort === "Lager" ? "Lager" : "Automat" + (fach ? " Fach " + fach.nummer : ""));
+      if (s.besuch_id) info += " · beim Besuch erfasst";
+      eintrag.appendChild(elementBauen("div", "klein", info));
+      if (s.besuch_id) {
+        eintrag.appendChild(elementBauen("div", "klein",
+          "Gehört zu einem gespeicherten Besuch. Korrigieren oder stornieren kannst du ihn später im Besuchsprotokoll."));
+      } else {
+        const loeschen = elementBauen("button", "knopf knopf-hell knopf-klein", "Löschen");
+        loeschen.type = "button";
+        loeschen.addEventListener("click", async () => {
+          const sicher = confirm("Diesen Schwund-Eintrag löschen?\n\n" + datumAnzeigen(s.datum) + ": " + s.menge +
+            " Stück " + (produkt ? produkt.name : "") + " (" + s.grund + ")\n\n" +
+            (s.ort === "Lager"
+              ? "Der Lagerbestand wird dadurch wieder um " + s.menge + " Stück größer."
+              : "Der Bestand im Fach wird dadurch wieder um " + s.menge + " Stück größer."));
+          if (!sicher) return;
+          try {
+            await db.transaction("rw", db.schwund, db.faecher, async () => {
+              if (s.ort === "Automat" && s.fach_id) {
+                const fachJetzt = await db.faecher.get(s.fach_id);
+                if (fachJetzt && fachJetzt.produkt_id === s.produkt_id) {
+                  await db.faecher.update(fachJetzt.id, { bestand_aktuell: fachJetzt.bestand_aktuell + s.menge });
+                } else if (fachJetzt) {
+                  throw new Error("Das Produkt steckt nicht mehr in diesem Fach. Der Bestand kann nicht automatisch zurückgebucht werden.");
+                }
+              }
+              await db.schwund.delete(s.id);
+            });
+          } catch (fehler) {
+            alert("Der Schwund-Eintrag konnte nicht gelöscht werden: " + fehler.message);
+            return;
+          }
+          lagerMeldung = "Der Schwund-Eintrag wurde gelöscht.";
+          lagerUebersichtZeigen();
+        });
+        eintrag.appendChild(loeschen);
+      }
+      liste.appendChild(eintrag);
+    });
+    schwundKarte.appendChild(liste);
+    if (schwundEintraege.length > 20) {
+      schwundKarte.appendChild(elementBauen("p", "klein", "Angezeigt werden die letzten 20 von " + schwundEintraege.length + " Schwund-Einträgen."));
+    }
+  }
+  platz.appendChild(schwundKarte);
 }
 
 // ---------- Wareneingang erfassen ----------
@@ -383,6 +460,250 @@ async function lagerFormularZeigen() {
     }
     const produkt = produktNachId[auswahl.value];
     lagerMeldung = "Wareneingang gespeichert: " + werte.menge + " Stück " + (produkt ? produkt.name : "") + ". ✅";
+    lagerUebersichtZeigen();
+  });
+}
+
+// ---------- Schwund erfassen ----------
+async function lagerSchwundFormularZeigen() {
+  const platz = lagerPlatz;
+  const meineNr = ++lagerZeichenNr;
+  let produkte;
+  let faecher;
+  let daten;
+  try {
+    produkte = await db.produkte.toArray();
+    faecher = await db.faecher.toArray();
+    daten = await lagerDatenLaden();
+  } catch (fehler) {
+    lagerUebersichtZeigen();
+    return;
+  }
+  if (meineNr !== lagerZeichenNr || aktuellerBildschirm !== "lager") return;
+
+  const produktNachId = {};
+  produkte.forEach((p) => { produktNachId[p.id] = p; });
+  const fachNachId = {};
+  faecher.forEach((f) => { fachNachId[f.id] = f; });
+  const waehlbareProdukte = produkte
+    .filter((p) => p.name !== "__TEST__" && p.aktiv !== false)
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const belegteFaecher = faecher
+    .filter((f) => f.produkt_id !== null && produktNachId[f.produkt_id])
+    .sort((a, b) => a.nummer - b.nummer);
+  const heute = heuteAlsIso();
+
+  platz.textContent = "";
+  const karte = elementBauen("section", "karte");
+  karte.appendChild(elementBauen("h2", "", "Schwund erfassen"));
+  karte.appendChild(elementBauen("p", "klein",
+    "Abgelaufene, beschädigte oder sonst verlorene Ware. Schwund im Lager wird vom Lagerbestand abgezogen. " +
+    "Schwund im Automaten wird vom Bestand des Fachs abgezogen und zählt nicht als Verkauf."));
+
+  if (waehlbareProdukte.length === 0) {
+    karte.appendChild(elementBauen("p", "hinweis", "Es gibt noch keine Produkte. Lege sie zuerst unter „Produkte“ an."));
+    const zurueckLeer = elementBauen("button", "knopf knopf-hell", "Zurück");
+    zurueckLeer.type = "button";
+    zurueckLeer.addEventListener("click", () => lagerUebersichtZeigen());
+    karte.appendChild(zurueckLeer);
+    platz.appendChild(karte);
+    return;
+  }
+
+  // ----- Ort -----
+  const ort = elementBauen("select", "eingabe");
+  [["Lager", "Lager"], ["Automat", "Automat (Fach)"]].forEach(([wert, text]) => {
+    const option = elementBauen("option", "", text);
+    option.value = wert;
+    ort.appendChild(option);
+  });
+  karte.appendChild(feldBauen("Wo ist der Schwund?", ort));
+
+  // ----- Produkt (Lager) -----
+  const produktAuswahl = elementBauen("select", "eingabe");
+  const leer = elementBauen("option", "", "– bitte wählen –");
+  leer.value = "";
+  produktAuswahl.appendChild(leer);
+  waehlbareProdukte.forEach((p) => {
+    const option = elementBauen("option", "", p.name);
+    option.value = String(p.id);
+    produktAuswahl.appendChild(option);
+  });
+  const produktFeld = feldBauen("Produkt", produktAuswahl);
+  karte.appendChild(produktFeld);
+
+  // ----- Fach (Automat) -----
+  const fachAuswahl = elementBauen("select", "eingabe");
+  const leerFach = elementBauen("option", "", "– bitte wählen –");
+  leerFach.value = "";
+  fachAuswahl.appendChild(leerFach);
+  belegteFaecher.forEach((f) => {
+    const produkt = produktNachId[f.produkt_id];
+    const option = elementBauen("option", "", "Fach " + f.nummer + " · " + produkt.name + " (" + f.bestand_aktuell + " Stück)");
+    option.value = String(f.id);
+    fachAuswahl.appendChild(option);
+  });
+  const fachFeld = feldBauen("Fach", fachAuswahl, belegteFaecher.length === 0
+    ? "Noch kein Fach hat ein Produkt. Weise zuerst unter „Fächer“ Produkte zu."
+    : "Der Bestand des gewählten Fachs wird sofort um die Menge verringert.");
+  karte.appendChild(fachFeld);
+
+  const datum = elementBauen("input", "eingabe");
+  datum.type = "date";
+  datum.value = heute;
+  datum.max = heute;
+  karte.appendChild(feldBauen("Datum", datum));
+
+  const menge = elementBauen("input", "eingabe");
+  menge.type = "text";
+  menge.inputMode = "numeric";
+  menge.autocomplete = "off";
+  karte.appendChild(feldBauen("Menge (Stück)", menge));
+
+  const grund = elementBauen("select", "eingabe");
+  SCHWUND_GRUENDE.forEach((g) => {
+    const option = elementBauen("option", "", g);
+    option.value = g;
+    grund.appendChild(option);
+  });
+  karte.appendChild(feldBauen("Grund", grund));
+
+  const info = elementBauen("p", "klein");
+  info.setAttribute("role", "status");
+  karte.appendChild(info);
+  const fehler = elementBauen("p", "meldung");
+  fehler.setAttribute("role", "alert");
+  karte.appendChild(fehler);
+
+  const reihe = elementBauen("div", "knopfreihe");
+  const speichern = elementBauen("button", "knopf", "Speichern");
+  speichern.type = "button";
+  const abbrechen = elementBauen("button", "knopf knopf-hell", "Abbrechen");
+  abbrechen.type = "button";
+  reihe.appendChild(speichern);
+  reihe.appendChild(abbrechen);
+  karte.appendChild(reihe);
+  platz.appendChild(karte);
+
+  function ansichtAktualisieren() {
+    const istLager = ort.value === "Lager";
+    produktFeld.hidden = !istLager;
+    fachFeld.hidden = istLager;
+    info.textContent = istLager
+      ? "Der Schwund wird vom Lagerbestand abgezogen."
+      : "Der Schwund wird vom Bestand des Fachs abgezogen.";
+    fehler.textContent = "";
+  }
+  ort.addEventListener("change", ansichtAktualisieren);
+  ansichtAktualisieren();
+
+  abbrechen.addEventListener("click", () => lagerUebersichtZeigen());
+
+  speichern.addEventListener("click", async () => {
+    fehler.textContent = "";
+    const istLager = ort.value === "Lager";
+    const tag = datum.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tag) || isNaN(new Date(tag).getTime())) {
+      fehler.textContent = "Bitte gib ein gültiges Datum ein.";
+      return;
+    }
+    if (tag > heute) {
+      fehler.textContent = "Das Datum darf nicht in der Zukunft liegen.";
+      return;
+    }
+    const mengeText = menge.value.trim();
+    if (!/^\d+$/.test(mengeText) || Number(mengeText) < 1 || Number(mengeText) > 99999) {
+      fehler.textContent = "Die Menge muss eine ganze Zahl von 1 bis 99999 sein.";
+      return;
+    }
+    const schwundMenge = Number(mengeText);
+    if (!SCHWUND_GRUENDE.includes(grund.value)) {
+      fehler.textContent = "Bitte wähle einen Grund.";
+      return;
+    }
+
+    if (istLager) {
+      if (produktAuswahl.value === "") {
+        fehler.textContent = "Bitte wähle ein Produkt.";
+        return;
+      }
+      const produktId = Number(produktAuswahl.value);
+      const produkt = produktNachId[produktId];
+      const bestand = lagerBestandVon(daten, produktId);
+      if (pruefeSchwundGegenBestand("im Lager", produkt ? produkt.name : "", schwundMenge, bestand).length > 0) {
+        const weiter = confirm("Im Lager sind laut App nur " + bestand + " Stück „" + (produkt ? produkt.name : "") +
+          "“ erfasst.\n\nDu willst " + schwundMenge + " Stück Schwund buchen. Trotzdem speichern?\n\n" +
+          "Trage fehlende Wareneingänge nach, wenn das Lager in Wirklichkeit größer ist.");
+        if (!weiter) return;
+      }
+      speichern.disabled = true;
+      try {
+        await db.schwund.add({
+          datum: tag,
+          produkt_id: produktId,
+          menge: schwundMenge,
+          grund: grund.value,
+          ort: "Lager"
+        });
+      } catch (fehlerObjekt) {
+        speichern.disabled = false;
+        fehler.textContent = "Speichern fehlgeschlagen: " + fehlerObjekt.message;
+        return;
+      }
+      lagerMeldung = "Schwund gespeichert: " + schwundMenge + " Stück " + (produkt ? produkt.name : "") +
+        " (" + grund.value + ", Lager). ✅";
+      lagerUebersichtZeigen();
+      return;
+    }
+
+    // ----- Automat -----
+    if (fachAuswahl.value === "") {
+      fehler.textContent = belegteFaecher.length === 0
+        ? "Noch kein Fach hat ein Produkt. Weise zuerst unter „Fächer“ Produkte zu."
+        : "Bitte wähle ein Fach.";
+      return;
+    }
+    const offenerBesuch = await besuchEntwurfLaden();
+    if (offenerBesuch) {
+      fehler.textContent = "Es gibt einen unfertigen Besuch. Erfasse den Schwund dort in Schritt 3 oder schließe den Besuch zuerst.";
+      return;
+    }
+    const fachId = Number(fachAuswahl.value);
+    const fach = await db.faecher.get(fachId);
+    if (!fach || fach.produkt_id === null) {
+      fehler.textContent = "Dieses Fach hat kein Produkt mehr. Bitte lade die Seite neu.";
+      return;
+    }
+    if (schwundMenge > fach.bestand_aktuell) {
+      fehler.textContent = "In Fach " + fach.nummer + " liegen laut App nur " + fach.bestand_aktuell +
+        " Stück. Mehr Schwund geht nicht. Bitte prüfe den Bestand beim nächsten Besuch.";
+      return;
+    }
+    const produkt = produktNachId[fach.produkt_id];
+    speichern.disabled = true;
+    try {
+      await db.transaction("rw", db.schwund, db.faecher, async () => {
+        const fachJetzt = await db.faecher.get(fachId);
+        if (!fachJetzt || fachJetzt.produkt_id !== fach.produkt_id || fachJetzt.bestand_aktuell !== fach.bestand_aktuell) {
+          throw new Error("Das Fach wurde inzwischen geändert. Bitte lade die Seite neu.");
+        }
+        await db.faecher.update(fachId, { bestand_aktuell: fachJetzt.bestand_aktuell - schwundMenge });
+        await db.schwund.add({
+          datum: tag,
+          produkt_id: fachJetzt.produkt_id,
+          fach_id: fachId,
+          menge: schwundMenge,
+          grund: grund.value,
+          ort: "Automat"
+        });
+      });
+    } catch (fehlerObjekt) {
+      speichern.disabled = false;
+      fehler.textContent = "Speichern fehlgeschlagen: " + fehlerObjekt.message;
+      return;
+    }
+    lagerMeldung = "Schwund gespeichert: " + schwundMenge + " Stück " + (produkt ? produkt.name : "") +
+      " (" + grund.value + ", Automat Fach " + fach.nummer + "). Der Bestand im Fach ist jetzt " + (fach.bestand_aktuell - schwundMenge) + ". ✅";
     lagerUebersichtZeigen();
   });
 }

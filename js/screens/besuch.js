@@ -10,7 +10,7 @@
 // Schritt 3: Fächer auffüllen (Plus/Minus, "Auf Maximum", Kapazitätsgrenze).
 // Schritt 4 (dieser Stand): Zusammenfassung, Plausibilitätsprüfung (checks.js) und Speichern.
 // Mit dem Speichern wird der Besuch festgeschrieben und der Bestand jedes Fachs aktualisiert.
-// Die Lagerprüfung und der Schwund kommen in den Schritten 16 und 17.
+// Die Lagerprüfung kam in Schritt 16, das Erfassen von Schwund in Schritt 17.
 
 const BESUCH_SCHRITTE = ["Bestand zählen", "Kasse leeren", "Auffüllen", "Abschluss"];
 
@@ -620,7 +620,7 @@ function besuchSchrittZweiBauen(platz, besuch, kasse, weiterKnopf) {
   summe.appendChild(elementBauen("span", "betrag", euroText(kasse.erwartet)));
   erwartetKarte.appendChild(summe);
   erwartetKarte.appendChild(elementBauen("p", "klein",
-    "Schwund (z. B. abgelaufene Ware) ist hier noch nicht berücksichtigt. Das Erfassen von Schwund kommt in einem späteren Schritt dazu."));
+    "Schwund (z. B. abgelaufene Ware) kannst du in Schritt 3 erfassen. Er mindert den Verkauf und damit das erwartete Bargeld hier."));
   platz.appendChild(erwartetKarte);
 
   // ----- Karte 2: Was hast du entnommen? -----
@@ -729,7 +729,10 @@ function besuchAuffuellmengeSpeichern(zeile, menge) {
 
 function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten) {
   platz.appendChild(elementBauen("p", "klein",
-    "Wie viele Stück legst du in jedes Fach? Mit + und − stellst du die Menge ein. „Auf Maximum“ füllt das Fach bis zur Kapazität auf."));
+    "Wie viele Stück legst du in jedes Fach? Mit + und − stellst du die Menge ein. „Auf Maximum“ füllt das Fach bis zur Kapazität auf. " +
+    "Darunter kannst du Schwund (z. B. abgelaufene Ware) erfassen und das MHD aktualisieren."));
+  platz.appendChild(elementBauen("p", "klein",
+    "Schwund zählt nicht als Verkauf und mindert das erwartete Bargeld. Prüfe in Schritt 2, ob die Kassendifferenz noch stimmt."));
 
   const summe = elementBauen("p", "zaehl-fortschritt");
   summe.setAttribute("role", "status");
@@ -815,6 +818,133 @@ function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung) {
   hinweis.setAttribute("role", "alert");
   koerper.appendChild(hinweis);
 
+  // ----- Schwund (optional) -----
+  const schwundBox = elementBauen("div", "schwund-box");
+  schwundBox.appendChild(elementBauen("h3", "schwund-titel", "Schwund (optional)"));
+  schwundBox.appendChild(elementBauen("p", "klein",
+    "Abgelaufene oder beschädigte Ware aus diesem Fach. Schwund zählt nicht als Verkauf."));
+
+  const schwundMenge = elementBauen("input", "eingabe");
+  schwundMenge.type = "text";
+  schwundMenge.inputMode = "numeric";
+  schwundMenge.autocomplete = "off";
+  schwundMenge.value = String(zeile.schwund_menge || 0);
+  schwundMenge.setAttribute("aria-label", "Schwundmenge Fach " + fach.nummer);
+  schwundBox.appendChild(feldBauen("Schwundmenge (Stück)", schwundMenge));
+
+  const schwundGrund = elementBauen("select", "eingabe");
+  SCHWUND_GRUENDE.forEach((g) => {
+    const option = elementBauen("option", "", g);
+    option.value = g;
+    schwundGrund.appendChild(option);
+  });
+  schwundGrund.value = zeile.schwund_grund && SCHWUND_GRUENDE.includes(zeile.schwund_grund)
+    ? zeile.schwund_grund
+    : SCHWUND_GRUENDE[0];
+  schwundBox.appendChild(feldBauen("Grund", schwundGrund));
+
+  const schwundHinweis = elementBauen("p", "klein warnung-text");
+  schwundHinweis.setAttribute("role", "alert");
+  schwundBox.appendChild(schwundHinweis);
+  const verkaufInfo = elementBauen("p", "klein");
+  schwundBox.appendChild(verkaufInfo);
+  koerper.appendChild(schwundBox);
+
+  function schwundAnzeigeAktualisieren() {
+    const mengeSchwund = zeile.schwund_menge || 0;
+    const rohVerkauf = zeile.bestand_erwartet - mengeSchwund - zeile.bestand_ist;
+    if (mengeSchwund === 0) {
+      verkaufInfo.textContent = "Ohne Schwund: Verkauf " + Math.max(0, rohVerkauf) + " Stück.";
+    } else if (rohVerkauf < 0) {
+      verkaufInfo.textContent = "Verkauf: 0 Stück. Du hast " + (-rohVerkauf) +
+        " Stück mehr gezählt als erwartet. Die Prüfung im Abschluss meldet das als Warnung.";
+    } else {
+      verkaufInfo.textContent = "Verkauf nach Abzug von Schwund: " + rohVerkauf + " Stück.";
+    }
+  }
+
+  function zeileSchwundSpeichern(neuMenge, neuerGrund) {
+    zeile.schwund_menge = neuMenge;
+    zeile.schwund_grund = neuerGrund;
+    besuchSpeicherKette = besuchSpeicherKette
+      .then(() => db.besuchszeilen.update(zeile.id, { schwund_menge: neuMenge, schwund_grund: neuerGrund }))
+      .catch((fehler) => {
+        alert("Der Schwund konnte nicht gespeichert werden: " + fehler.message);
+      });
+  }
+
+  function schwundMengeSetzen(text) {
+    if (text === "") {
+      schwundHinweis.textContent = "";
+      return;   // beim Verlassen des Feldes wird die gespeicherte Menge wieder angezeigt
+    }
+    if (!/^\d+$/.test(text)) {
+      schwundHinweis.textContent = "Bitte gib eine ganze Zahl ein.";
+      return;
+    }
+    let wert = Number(text);
+    if (wert > zeile.bestand_erwartet) {
+      wert = zeile.bestand_erwartet;
+      schwundHinweis.textContent = "Es waren nur " + zeile.bestand_erwartet +
+        " Stück als Bestand erwartet. Die Menge wurde auf " + wert + " begrenzt.";
+      schwundMenge.value = String(wert);
+    } else {
+      schwundHinweis.textContent = "";
+    }
+    if (wert !== (zeile.schwund_menge || 0) || schwundGrund.value !== zeile.schwund_grund) {
+      zeileSchwundSpeichern(wert, schwundGrund.value);
+    }
+    schwundAnzeigeAktualisieren();
+  }
+
+  schwundMenge.addEventListener("input", () => schwundMengeSetzen(schwundMenge.value.trim()));
+  schwundMenge.addEventListener("blur", () => {
+    schwundHinweis.textContent = "";
+    schwundMenge.value = String(zeile.schwund_menge || 0);
+    schwundAnzeigeAktualisieren();
+  });
+  schwundGrund.addEventListener("change", () => {
+    zeileSchwundSpeichern(zeile.schwund_menge || 0, schwundGrund.value);
+  });
+
+  // ----- MHD aktualisieren (optional) -----
+  const mhdBox = elementBauen("div", "schwund-box");
+  mhdBox.appendChild(elementBauen("h3", "schwund-titel", "MHD aktualisieren (optional)"));
+  if (!produkt) {
+    mhdBox.appendChild(elementBauen("p", "klein", "Für dieses Fach ist kein Produkt bekannt."));
+  } else {
+    const mhdFeld = elementBauen("input", "eingabe");
+    mhdFeld.type = "date";
+    mhdFeld.value = produkt.mhd_grob || "";
+    mhdBox.appendChild(feldBauen("MHD von „" + produkt.name + "“", mhdFeld,
+      "Neues Mindesthaltbarkeitsdatum, z. B. von der neuen Lieferung. Leer lassen und speichern löscht das MHD."));
+    const mhdSpeichern = elementBauen("button", "knopf knopf-hell knopf-klein", "MHD speichern");
+    mhdSpeichern.type = "button";
+    mhdBox.appendChild(mhdSpeichern);
+    const mhdStatus = elementBauen("p", "klein");
+    mhdStatus.setAttribute("role", "status");
+    mhdBox.appendChild(mhdStatus);
+    mhdSpeichern.addEventListener("click", async () => {
+      const neuesMhd = mhdFeld.value.trim();
+      if (neuesMhd !== "" && (!/^\d{4}-\d{2}-\d{2}$/.test(neuesMhd) || isNaN(new Date(neuesMhd).getTime()))) {
+        mhdStatus.textContent = "Bitte gib ein gültiges Datum ein.";
+        return;
+      }
+      mhdSpeichern.disabled = true;
+      try {
+        await db.produkte.update(produkt.id, { mhd_grob: neuesMhd === "" ? null : neuesMhd });
+        produkt.mhd_grob = neuesMhd === "" ? null : neuesMhd;
+        mhdStatus.textContent = neuesMhd === ""
+          ? "MHD wurde gelöscht. ✅"
+          : "MHD gespeichert: " + datumAnzeigen(neuesMhd) + ". ✅";
+      } catch (fehler) {
+        mhdStatus.textContent = "Speichern fehlgeschlagen: " + fehler.message;
+      }
+      mhdSpeichern.disabled = false;
+    });
+  }
+  koerper.appendChild(mhdBox);
+
   function anzeigeAktualisieren() {
     const menge = zeile.auffuellmenge || 0;
     const nachher = zeile.bestand_ist + menge;
@@ -886,6 +1016,7 @@ function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung) {
   const gesperrt = platzFrei === 0;
   eingabe.disabled = gesperrt;
   anzeigeAktualisieren();
+  schwundAnzeigeAktualisieren();
   return karte;
 }
 
@@ -936,6 +1067,10 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
       auffuellung: auffuellung,
       nachher: zeile.bestand_ist + auffuellung,
       rohVerkauf: rechnung.verkauf,
+      schwund: zeile.schwund_menge || 0,
+      schwundGrund: zeile.schwund_grund && SCHWUND_GRUENDE.includes(zeile.schwund_grund)
+        ? zeile.schwund_grund
+        : SCHWUND_GRUENDE[0],
       verkauf: kassenPosten.verkauf,
       umsatz: kassenPosten.umsatz,
       von: kassenPosten.von,
@@ -989,6 +1124,7 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
     verkaufGesamt: posten.reduce((a, p) => a + p.verkauf, 0),
     umsatzGesamt: aufCentRunden(posten.reduce((a, p) => a + p.umsatz, 0)),
     auffuellGesamt: posten.reduce((a, p) => a + p.auffuellung, 0),
+    schwundGesamt: posten.reduce((a, p) => a + p.schwund, 0),
     meldungen: meldungen
   };
 }
@@ -1046,6 +1182,28 @@ function besuchSchrittVierBauen(platz, besuch, daten) {
   fuellKarte.appendChild(elementBauen("div", "kasse-summe",
     "")).appendChild(elementBauen("span", "", "Gesamt aufgefüllt: " + daten.auffuellGesamt + " Stück"));
   platz.appendChild(fuellKarte);
+
+  // ----- Schwund -----
+  const schwundPosten = daten.posten.filter((p) => p.schwund > 0);
+  const schwundKarte = elementBauen("section", "karte");
+  schwundKarte.appendChild(elementBauen("h2", "", "Schwund"));
+  if (schwundPosten.length === 0) {
+    schwundKarte.appendChild(elementBauen("p", "klein", "In diesem Besuch wurde kein Schwund erfasst."));
+  } else {
+    const schwundListe = elementBauen("ul", "kasse-posten");
+    schwundPosten.forEach((p) => {
+      const eintrag = elementBauen("li");
+      const zeile = elementBauen("div", "kasse-zeile");
+      zeile.appendChild(elementBauen("span", "", "Fach " + p.fachNummer + " · " + p.produktName));
+      zeile.appendChild(elementBauen("span", "kasse-wert", "−" + p.schwund + " Stück · " + p.schwundGrund));
+      eintrag.appendChild(zeile);
+      schwundListe.appendChild(eintrag);
+    });
+    schwundKarte.appendChild(schwundListe);
+    schwundKarte.appendChild(elementBauen("div", "kasse-summe", ""))
+      .appendChild(elementBauen("span", "", "Schwund gesamt: " + daten.schwundGesamt + " Stück"));
+  }
+  platz.appendChild(schwundKarte);
 
   // ----- Hinweise und Prüfungen -----
   const fehlerListe = daten.meldungen.filter((m) => m.stufe === "fehler");
@@ -1149,7 +1307,7 @@ async function besuchAbschliessen(besuchId, notizText) {
     }
   }
 
-  await db.transaction("rw", db.besuche, db.besuchszeilen, db.faecher, async () => {
+  await db.transaction("rw", db.besuche, db.besuchszeilen, db.faecher, db.schwund, async () => {
     const aktuell = await db.besuche.get(besuchId);
     if (!aktuell || aktuell.status !== "Entwurf") throw new Error("Dieser Besuch wurde bereits gespeichert.");
 
@@ -1161,8 +1319,22 @@ async function besuchAbschliessen(besuchId, notizText) {
         einkaufspreis_zum_besuch: p.einkaufspreis,
         umsatz_berechnet: p.umsatz,
         zeitraum_von: p.von,
-        zeitraum_bis: p.bis
+        zeitraum_bis: p.bis,
+        schwund_menge: p.schwund,
+        schwund_grund: p.schwundGrund
       });
+      // Schwund im Automaten als eigenen Eintrag festhalten (mit Verweis auf den Besuch).
+      if (p.schwund > 0) {
+        await db.schwund.add({
+          datum: p.bis,
+          produkt_id: p.produktId,
+          fach_id: p.fachId,
+          menge: p.schwund,
+          grund: p.schwundGrund,
+          ort: "Automat",
+          besuch_id: besuchId
+        });
+      }
       // Neuer Bestand im Fach = gezählt + aufgefüllt
       await db.faecher.update(p.fachId, { bestand_aktuell: bestandNachBesuch(p.ist, p.auffuellung) });
     }

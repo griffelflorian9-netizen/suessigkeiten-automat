@@ -143,5 +143,15 @@ const CHECKS_TESTS = [
     d.posten[0].mhd = "2026-12-22";
     d.posten.push(Object.assign({}, d.posten[0], { fachNummer: 2 }));
     gleich(codes(besuchPruefen(d)).filter((c) => c === "hinweis:mhd-bald").length, 1);
+  } },
+  // ----- Schwund -----
+  { name: "Schwund größer als Bestand: 5 Stück bei 3 im Lager → Warnung; 3 bei 3 → in Ordnung", lauf() {
+    const m = pruefeSchwundGegenBestand("im Lager", "Lakritz", 5, 3);
+    gleich(codes(m), ["warnung:schwund-zu-hoch"]);
+    gleich(m[0].text.includes("5 Stück") && m[0].text.includes("3 Stück"), true);
+    gleich(pruefeSchwundGegenBestand("im Lager", "Lakritz", 3, 3), []);
+  } },
+  { name: "Schwundgründe: abgelaufen, beschädigt, Sonstiges", lauf() {
+    gleich(SCHWUND_GRUENDE, ["abgelaufen", "beschädigt", "Sonstiges"]);
   } }
 ];

@@ -233,5 +233,14 @@ const ANALYTICS_TESTS = [
   { name: "Gleitender Preis ohne Wareneingang bis zu diesem Tag → nicht berechenbar (null)", lauf() {
     gleich(einkaufspreisGleitend([], [], "2026-12-20"), null);
     gleich(einkaufspreisGleitend([{ tag: "2026-12-25", menge: 10, preis: 0.6 }], [], "2026-12-20"), null);
+  } },
+  // ----- Schwund -----
+  { name: "Schwundkosten: 3 Stück à 0,40 € = 1,20 €; 0 Stück = 0,00 €", lauf() {
+    gleich(schwundKostenBerechnen(3, 0.4), 1.2);
+    gleich(schwundKostenBerechnen(0, 0.4), 0);
+    wirft(() => schwundKostenBerechnen(-1, 0.4), "ganze Zahl");
+  } },
+  { name: "Schwundkosten: 2 Stück à 0,5333 € = 1,07 € (auf Cent gerundet)", lauf() {
+    gleich(schwundKostenBerechnen(2, 0.5333), 1.07);
   } }
 ];

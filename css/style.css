@@ -871,3 +871,26 @@ textarea.eingabe {
 .lager-hinweis:empty {
   display: none;
 }
+
+.lager-aktionen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+/* ---------- Schwund (im Besuch und im Lager) ---------- */
+.schwund-box {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 2px dashed #d9cfc2;
+}
+
+.schwund-titel {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.schwund-box .feld {
+  margin-top: 8px;
+}

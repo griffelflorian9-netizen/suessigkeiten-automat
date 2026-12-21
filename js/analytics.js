@@ -258,3 +258,12 @@ function einkaufspreisGleitend(zugaenge, abgaenge, bisTag) {
   }
   return durchschnitt === null ? null : preisAufVierStellenRunden(durchschnitt);
 }
+
+// ---------- Schwund (Spezifikation 4 und 9.1) ----------
+
+// Schwundkosten = Menge mal Einkaufspreis, auf Cent gerundet.
+// In der Auswertung wird Schwund getrennt als Kosten ausgewiesen (nicht im Wareneinsatz).
+function schwundKostenBerechnen(menge, einkaufspreis) {
+  stueckzahlPruefen(menge, "Die Schwundmenge");
+  return aufCentRunden(menge * einkaufspreis);
+}

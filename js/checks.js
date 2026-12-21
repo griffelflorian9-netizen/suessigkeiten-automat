@@ -12,6 +12,7 @@ const MHD_WARNTAGE = 14;                    // MHD in weniger als 14 Tagen: Hinw
 const VERKAUF_HOCH_FAKTOR = 3;              // mehr als das Dreifache des bisherigen Durchschnitts: Warnung
 const VERKAUF_HOCH_MINDESTMENGE = 3;        // erst ab 3 verkauften Stück prüfen (sonst zu viele Fehlalarme)
 const ZUKUNFT_TOLERANZ_MINUTEN = 5;         // so viel Abweichung der Geräteuhr ist in Ordnung
+const SCHWUND_GRUENDE = ["abgelaufen", "beschädigt", "Sonstiges"];   // erlaubte Gründe für Schwund
 
 function pruefMeldung(stufe, code, text) {
   return { stufe: stufe, code: code, text: text };
@@ -94,6 +95,15 @@ function pruefeAuffuellungGegenLager(produktName, auffuellSumme, lagerbestand) {
   if (auffuellSumme <= lagerbestand) return [];
   return [pruefMeldung("warnung", "lager-zu-klein",
     "„" + produktName + "“: Du füllst " + auffuellSumme + " Stück auf, im Lager sind laut App aber nur " + lagerbestand + ".")];
+}
+
+// Schwund größer als der Bestand, aus dem er entnommen wird (Fach oder Lager).
+// Im Besuch verhindert die Eingabe zu große Mengen; im Lager ist es eine Warnung mit Rückfrage.
+function pruefeSchwundGegenBestand(ortBezeichnung, produktName, schwundMenge, bestand) {
+  if (schwundMenge <= bestand) return [];
+  return [pruefMeldung("warnung", "schwund-zu-hoch",
+    "„" + produktName + "“: Du willst " + schwundMenge + " Stück Schwund buchen, " + ortBezeichnung +
+    " sind laut App aber nur " + bestand + " Stück.")];
 }
 
 // Mindestbestand: Wie viel liegt nach dem Auffüllen im Fach?
