@@ -269,5 +269,86 @@ const ANALYTICS_TESTS = [
     gleich(teils.auffuellStueck, 2);
     gleich(teils.schwundStueck, 0);
     gleich(besuchSummen(null).verkaufStueck, 0);
+  } },
+  // ----- Cockpit-Kennzahlen (Schritt 25) -----
+  { name: "Wochen-Grenzen: Montag 21.12.2026 → 21.12. bis 27.12.; Mittwoch und Sonntag derselben Woche gleich", lauf() {
+    gleich(wochenGrenzen("2026-12-21"), { von: "2026-12-21", bis: "2026-12-27" });
+    gleich(wochenGrenzen("2026-12-23"), { von: "2026-12-21", bis: "2026-12-27" });
+    gleich(wochenGrenzen("2026-12-27"), { von: "2026-12-21", bis: "2026-12-27" });
+  } },
+  { name: "Wochen-Grenzen über den Jahreswechsel: Freitag 01.01.2027 → 28.12.2026 bis 03.01.2027", lauf() {
+    gleich(wochenGrenzen("2027-01-01"), { von: "2026-12-28", bis: "2027-01-03" });
+  } },
+  { name: "Monats-Grenzen: Dezember 2026 = 01.12. bis 31.12.; Februar 2028 = 01.02. bis 29.02.; ungültig → Fehler", lauf() {
+    gleich(monatsGrenzen("2026-12-21"), { von: "2026-12-01", bis: "2026-12-31" });
+    gleich(monatsGrenzen("2028-02-10"), { von: "2028-02-01", bis: "2028-02-29" });
+    wirft(() => monatsGrenzen("2026-13-01"), "Ungültiges Datum");
+  } },
+  { name: "Umsatz im Zeitraum: 14,00 € für 15.–21.12. → Woche ab 21.12. 2,00 €, Woche davor 12,00 €", lauf() {
+    const zeilen = [{ umsatz_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    gleich(umsatzImZeitraum(zeilen, "2026-12-21", "2026-12-27"), 2);
+    gleich(umsatzImZeitraum(zeilen, "2026-12-14", "2026-12-20"), 12);
+    gleich(umsatzImZeitraum(zeilen, "2026-11-01", "2026-11-30"), 0);
+  } },
+  { name: "Umsatz im Zeitraum: Zeilen ohne oder mit ungültigem Zeitraum zählen nicht; Rundung auf Cent", lauf() {
+    const zeilen = [
+      { umsatz_berechnet: 10, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" },
+      { umsatz_berechnet: 5 },
+      { umsatz_berechnet: 5, zeitraum_von: "2026-12-21", zeitraum_bis: "2026-12-14" },
+      null
+    ];
+    gleich(umsatzImZeitraum(zeilen, "2026-12-21", "2026-12-21"), 1.43);
+    gleich(umsatzImZeitraum([], "2026-12-21", "2026-12-21"), 0);
+  } },
+  { name: "Rohgewinn im Zeitraum: 10 Stück à 0,40 € Einkauf und 10,00 € Umsatz über 7 Tage → Monat 6,00 €, ein Tag 0,86 €", lauf() {
+    const zeilen = [{ umsatz_berechnet: 10, verkauf_berechnet: 10, einkaufspreis_zum_besuch: 0.4, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    gleich(rohgewinnImZeitraum(zeilen, "2026-12-01", "2026-12-31"), 6);
+    gleich(rohgewinnImZeitraum(zeilen, "2026-12-21", "2026-12-21"), 0.86);
+    gleich(rohgewinnImZeitraum(zeilen, "2026-11-01", "2026-11-30"), 0);
+  } },
+  { name: "Rohgewinn: ohne Einkaufspreis zählt der ganze Umsatz; negative Marge ergibt Minus", lauf() {
+    const ohnePreis = [{ umsatz_berechnet: 5, verkauf_berechnet: 5, einkaufspreis_zum_besuch: null, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }];
+    gleich(rohgewinnImZeitraum(ohnePreis, "2026-12-01", "2026-12-31"), 5);
+    const minus = [{ umsatz_berechnet: 1, verkauf_berechnet: 2, einkaufspreis_zum_besuch: 0.8, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }];
+    gleich(rohgewinnImZeitraum(minus, "2026-12-01", "2026-12-31"), -0.6);
+  } },
+  { name: "Fächer unter Mindestbestand: zählt nur Fächer mit Produkt und Bestand unter Mindestbestand", lauf() {
+    const faecher = [
+      { nummer: 1, produkt_id: 1, bestand_aktuell: 2 },      // knapp (Mindestbestand 3)
+      { nummer: 2, produkt_id: 1, bestand_aktuell: 3 },      // genau am Mindestbestand
+      { nummer: 3, produkt_id: 2, bestand_aktuell: 0 },      // Mindestbestand 0
+      { nummer: 4, produkt_id: null, bestand_aktuell: 0 },   // kein Produkt
+      { nummer: 5, produkt_id: 99, bestand_aktuell: 0 }      // Produkt unbekannt
+    ];
+    const produkte = [
+      { id: 1, name: "Gummibärchen", mindestbestand: 3 },
+      { id: 2, name: "Lakritz", mindestbestand: 0 }
+    ];
+    gleich(faecherUnterMindestbestand(faecher, produkte), 1);
+    gleich(faecherUnterMindestbestand([], []), 0);
+  } },
+  { name: "Letzte Kassendifferenz: jüngster abgeschlossener Besuch; Entwurf und storniert zählen nicht", lauf() {
+    const besuche = [
+      { id: 1, status: "abgeschlossen", datum_zeit: "2026-12-10T10:00:00.000Z", kassendifferenz: -1, bargeld_erwartet: 20 },
+      { id: 2, status: "storniert", datum_zeit: "2026-12-19T10:00:00.000Z", kassendifferenz: 9, bargeld_erwartet: 20 },
+      { id: 3, status: "Entwurf", datum_zeit: "2026-12-21T10:00:00.000Z", kassendifferenz: null, bargeld_erwartet: null },
+      { id: 4, status: "abgeschlossen", datum_zeit: "2026-12-15T10:00:00.000Z", kassendifferenz: 0.5, bargeld_erwartet: 30 }
+    ];
+    const l = letzteKassendifferenz(besuche);
+    gleich(l.besuchId, 4);
+    gleich(l.differenz, 0.5);
+    gleich(l.erwartet, 30);
+    gleich(l.datum_zeit, "2026-12-15T10:00:00.000Z");
+    gleich(letzteKassendifferenz([]), null);
+    gleich(letzteKassendifferenz([{ id: 1, status: "Entwurf" }]), null);
+  } },
+  { name: "Letzte Kassendifferenz: gleicher Zeitpunkt → höhere Nummer zuerst; fehlende Werte werden null", lauf() {
+    const l = letzteKassendifferenz([
+      { id: 5, status: "abgeschlossen", datum_zeit: "2026-12-15T10:00:00.000Z", kassendifferenz: 1, bargeld_erwartet: 10 },
+      { id: 6, status: "abgeschlossen", datum_zeit: "2026-12-15T10:00:00.000Z" }
+    ]);
+    gleich(l.besuchId, 6);
+    gleich(l.differenz, null);
+    gleich(l.erwartet, null);
   } }
 ];

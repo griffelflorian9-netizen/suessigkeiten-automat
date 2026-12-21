@@ -895,6 +895,58 @@ textarea.eingabe {
   margin-top: 8px;
 }
 
+/* ---------- Cockpit: Kennzahlen-Kacheln ---------- */
+.kacheln {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.kachel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px;
+  background: #f6f1ea;
+  border: 1px solid #d9cfc2;
+  border-radius: 12px;
+  color: #2b2118;
+  text-decoration: none;
+}
+
+.kachel:active {
+  background: #efe6da;
+}
+
+.kachel-titel {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #6b5a48;
+}
+
+.kachel-wert {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #b3261e;
+  overflow-wrap: anywhere;
+}
+
+.kachel-text {
+  font-size: 0.8rem;
+  color: #6b5a48;
+}
+
+.kachel.kachel-warnung {
+  border-color: #c62828;
+  border-width: 2px;
+  background: #fdeceb;
+}
+
+.kachel.kachel-warnung .kachel-wert {
+  color: #8c1d18;
+}
+
 /* ---------- Warnungen (Cockpit und Auswertungen) ---------- */
 .warnungsliste {
   margin-top: 10px;

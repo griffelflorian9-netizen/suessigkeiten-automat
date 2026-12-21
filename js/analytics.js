@@ -268,6 +268,100 @@ function schwundKostenBerechnen(menge, einkaufspreis) {
   return aufCentRunden(menge * einkaufspreis);
 }
 
+// ---------- Cockpit: Kennzahlen (Spezifikation 9.8) ----------
+
+// Grenzen der Woche (Montag bis Sonntag), in der ein Tag liegt. Ergebnis: { von, bis } als "JJJJ-MM-TT".
+function wochenGrenzen(tagIso) {
+  const tag = tagNummer(tagIso);
+  const wochentag = new Date(tag * 86400000).getUTCDay();   // 0 = Sonntag, 1 = Montag, ... 6 = Samstag
+  const versatz = (wochentag + 6) % 7;                      // Montag = 0 ... Sonntag = 6
+  const von = tag - versatz;
+  return { von: tagNummerZuDatum(von), bis: tagNummerZuDatum(von + 6) };
+}
+
+// Grenzen des Monats, in dem ein Tag liegt. Ergebnis: { von, bis } als "JJJJ-MM-TT".
+function monatsGrenzen(tagIso) {
+  const teile = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(tagIso));
+  if (!teile) throw new Error("Ungültiges Datum: " + tagIso);
+  tagNummer(tagIso);   // prüft, ob das Datum wirklich existiert
+  const jahr = Number(teile[1]);
+  const monat = Number(teile[2]);
+  const letzterTag = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+  return {
+    von: teile[1] + "-" + teile[2] + "-01",
+    bis: teile[1] + "-" + teile[2] + "-" + String(letzterTag).padStart(2, "0")
+  };
+}
+
+// Summiert einen Wert aus Besuchszeilen für einen Zeitraum [vonTag, bisTag].
+// Der Wert jeder Zeile wird gleichmäßig auf die Tage ihres Zeitraums verteilt (wie beim Umsatz).
+// Zeilen ohne gültigen Zeitraum oder mit ungültigem Wert zählen nicht.
+function zeilenWertImZeitraum(zeilen, vonTag, bisTag, wertVon) {
+  let summe = 0;
+  for (const zeile of zeilen || []) {
+    if (!zeile || !zeile.zeitraum_von || !zeile.zeitraum_bis) continue;
+    const wert = wertVon(zeile);
+    if (typeof wert !== "number" || !isFinite(wert) || wert === 0) continue;
+    let tage;
+    try {
+      tage = tageDesZeitraums(zeile.zeitraum_von, zeile.zeitraum_bis);
+    } catch (fehler) {
+      continue;
+    }
+    const treffer = tage.filter((tag) => tag >= vonTag && tag <= bisTag).length;
+    if (treffer > 0) summe += (wert * treffer) / tage.length;
+  }
+  return summe;
+}
+
+// Umsatz (in Euro, auf Cent gerundet) aller Besuchszeilen in einem Zeitraum.
+function umsatzImZeitraum(zeilen, vonTag, bisTag) {
+  return aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => zeile.umsatz_berechnet));
+}
+
+// Rohgewinn (Umsatz minus Wareneinsatz, in Euro) aller Besuchszeilen in einem Zeitraum.
+// Fehlt der Einkaufspreis einer Zeile, zählt ihr Wareneinsatz als 0.
+function rohgewinnImZeitraum(zeilen, vonTag, bisTag) {
+  const umsatz = umsatzImZeitraum(zeilen, vonTag, bisTag);
+  const wareneinsatz = aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => {
+    if (typeof zeile.verkauf_berechnet !== "number" || typeof zeile.einkaufspreis_zum_besuch !== "number") return 0;
+    return wareneinsatzBerechnen(zeile.verkauf_berechnet, zeile.einkaufspreis_zum_besuch);
+  }));
+  return rohgewinnBerechnen(umsatz, wareneinsatz);
+}
+
+// Anzahl der Fächer, deren Bestand unter dem Mindestbestand ihres Produkts liegt.
+function faecherUnterMindestbestand(faecher, produkte) {
+  const produktNachId = {};
+  (produkte || []).forEach((p) => { produktNachId[p.id] = p; });
+  let anzahl = 0;
+  for (const fach of faecher || []) {
+    if (fach.produkt_id === null || fach.produkt_id === undefined) continue;
+    const produkt = produktNachId[fach.produkt_id];
+    if (!produkt || produkt.name === "__TEST__") continue;
+    const mindest = produkt.mindestbestand || 0;
+    if (mindest > 0 && fach.bestand_aktuell < mindest) anzahl++;
+  }
+  return anzahl;
+}
+
+// Letzter abgeschlossener Besuch (Entwürfe und stornierte Besuche zählen nicht).
+// Ergebnis: { besuchId, datum_zeit, differenz, erwartet } oder null.
+function letzteKassendifferenz(besuche) {
+  const gespeichert = (besuche || []).filter((b) => b && b.status === "abgeschlossen");
+  if (gespeichert.length === 0) return null;
+  gespeichert.sort((a, b) => (a.datum_zeit !== b.datum_zeit
+    ? (a.datum_zeit < b.datum_zeit ? 1 : -1)
+    : (b.id || 0) - (a.id || 0)));
+  const b = gespeichert[0];
+  return {
+    besuchId: b.id,
+    datum_zeit: b.datum_zeit,
+    differenz: typeof b.kassendifferenz === "number" ? b.kassendifferenz : null,
+    erwartet: typeof b.bargeld_erwartet === "number" ? b.bargeld_erwartet : null
+  };
+}
+
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
 
 // Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.
