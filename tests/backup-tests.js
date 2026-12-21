@@ -1,4 +1,4 @@
-// Testfälle für js/backup.js: Dateiname, Aufbau der Backup-Datei und Teilen-Menü.
+// Testfälle für js/backup.js: Dateiname, Aufbau der Backup-Datei, Teilen-Menü und Import-Prüfung.
 // Die Tests prüfen nur die reinen Hilfsfunktionen, ohne Datenbank und ohne Browser.
 
 const BACKUP_TESTS = [
@@ -46,5 +46,67 @@ const BACKUP_TESTS = [
     gleich(backupTeilenMoeglich(datei, alt), false);
     gleich(backupTeilenMoeglich(datei, kaputt), false);
     gleich(backupTeilenMoeglich(datei, null), false);
+  } },
+
+  // ----- Import (Schritt 24) -----
+  { name: "Backup-Text lesen: gültige Datei wird gelesen und alle Tabellen sind da", lauf() {
+    const original = backupDatenBauen({ produkte: [{ id: 1, name: "Bonbons" }], besuche: [{ id: 2 }] }, "2026-12-21T14:05:00.000Z", "v23");
+    const gelesen = backupTextLesen(JSON.stringify(original));
+    gleich(gelesen.kennung, "suessigkeiten-automat-backup");
+    gleich(gelesen.version, 1);
+    gleich(gelesen.tabellen.produkte, [{ id: 1, name: "Bonbons" }]);
+    gleich(gelesen.tabellen.besuche, [{ id: 2 }]);
+    BACKUP_TABELLEN.forEach((name) => gleich(Array.isArray(gelesen.tabellen[name]), true));
+  } },
+  { name: "Backup-Text lesen: kaputte Datei, kein JSON, leere Datei → Fehler", lauf() {
+    wirft(() => backupTextLesen("kein json"), "kein gültiges Backup");
+    wirft(() => backupTextLesen(""), "kein gültiges Backup");
+    wirft(() => backupTextLesen("[]"), "kein gültiges Backup");
+    wirft(() => backupTextLesen("null"), "kein gültiges Backup");
+  } },
+  { name: "Backup-Text lesen: falsche Kennung → Fehler (fremde Datei)", lauf() {
+    const fremd = backupDatenBauen({}, "2026-12-21T14:05:00.000Z", "v23");
+    fremd.kennung = "etwas-anderes";
+    wirft(() => backupTextLesen(JSON.stringify(fremd)), "keine Backup-Datei");
+  } },
+  { name: "Backup-Text lesen: neuere Version oder unbekannte Version → Fehler", lauf() {
+    const neuer = backupDatenBauen({}, "2026-12-21T14:05:00.000Z", "v99");
+    neuer.version = 2;
+    wirft(() => backupTextLesen(JSON.stringify(neuer)), "neueren App-Version");
+    const ohne = backupDatenBauen({}, "2026-12-21T14:05:00.000Z", "v23");
+    ohne.version = 0;
+    wirft(() => backupTextLesen(JSON.stringify(ohne)), "unbekannte Version");
+    delete ohne.version;
+    wirft(() => backupTextLesen(JSON.stringify(ohne)), "unbekannte Version");
+  } },
+  { name: "Backup-Text lesen: fehlende Tabelle → Fehler mit Tabellenname", lauf() {
+    const daten = backupDatenBauen({}, "2026-12-21T14:05:00.000Z", "v23");
+    delete daten.tabellen.schwund;
+    wirft(() => backupTextLesen(JSON.stringify(daten)), "schwund");
+    const ohne = backupDatenBauen({}, "2026-12-21T14:05:00.000Z", "v23");
+    delete ohne.tabellen;
+    wirft(() => backupTextLesen(JSON.stringify(ohne)), "unvollständig");
+  } },
+  { name: "Backup-Datensätze zählen: 2 Produkte + 1 Besuch + 10 Fächer = 13", lauf() {
+    const daten = backupDatenBauen({
+      produkte: [{ id: 1 }, { id: 2 }],
+      besuche: [{ id: 1 }],
+      faecher: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}]
+    }, "2026-12-21T14:05:00.000Z", "v23");
+    gleich(backupDatensaetzeZaehlen(daten), 13);
+    gleich(backupDatensaetzeZaehlen(backupDatenBauen(null, "2026-12-21T14:05:00.000Z")), 0);
+  } },
+  { name: "Foto aus Backup-Text: Base64 wird wieder ein Bild (Größe und Typ)", lauf() {
+    const blob = backupTextAlsBlob({ typ: "image/jpeg", daten: btoa("Hallo") });
+    gleich(blob.size, 5);
+    gleich(blob.type, "image/jpeg");
+    const ohneTyp = backupTextAlsBlob({ daten: btoa("AB") });
+    gleich(ohneTyp.size, 2);
+    gleich(ohneTyp.type, "image/jpeg");
+  } },
+  { name: "Foto aus Backup-Text: beschädigte Base64 oder fehlende Daten → Fehler", lauf() {
+    wirft(() => backupTextAlsBlob({ typ: "image/jpeg", daten: "!!!kein base64!!!" }), "Foto");
+    wirft(() => backupTextAlsBlob({ typ: "image/jpeg" }), "Foto");
+    wirft(() => backupTextAlsBlob(null), "Foto");
   } }
 ];

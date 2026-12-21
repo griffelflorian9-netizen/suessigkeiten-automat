@@ -1,6 +1,6 @@
-// Backup: Alle Daten als eine JSON-Datei exportieren (mit Fotos).
-// Auf Android über das Teilen-Menü (z. B. in Google Drive speichern), am PC als Download.
-// Der Import kommt in Schritt 24.
+// Backup: Alle Daten als eine JSON-Datei exportieren (mit Fotos) und wieder importieren.
+// Export: Auf Android über das Teilen-Menü (z. B. in Google Drive speichern), am PC als Download.
+// Import: überschreibt nach Bestätigung alle Daten auf dem Gerät.
 
 const BACKUP_KENNUNG = "suessigkeiten-automat-backup";
 const BACKUP_VERSION = 1;
@@ -136,4 +136,114 @@ async function backupSpeichern(dateiname, text) {
   }
   backupHerunterladen(dateiname, text);
   return "heruntergeladen";
+}
+
+// ---------- Import (Schritt 24) ----------
+
+// Liest und prüft den Text einer Backup-Datei. Wirft einen Fehler mit deutschem Text, wenn sie nicht passt.
+function backupTextLesen(text) {
+  let daten;
+  try {
+    daten = JSON.parse(text);
+  } catch (fehler) {
+    throw new Error("Die Datei ist kein gültiges Backup (kein JSON).");
+  }
+  if (!daten || typeof daten !== "object" || Array.isArray(daten)) {
+    throw new Error("Die Datei ist kein gültiges Backup.");
+  }
+  if (daten.kennung !== BACKUP_KENNUNG) {
+    throw new Error("Das ist keine Backup-Datei der App Süßigkeiten-Automat.");
+  }
+  if (typeof daten.version !== "number" || daten.version < 1) {
+    throw new Error("Die Backup-Datei hat eine unbekannte Version.");
+  }
+  if (daten.version > BACKUP_VERSION) {
+    throw new Error("Diese Backup-Datei stammt aus einer neueren App-Version und kann nicht importiert werden.");
+  }
+  if (!daten.tabellen || typeof daten.tabellen !== "object") {
+    throw new Error("Die Backup-Datei ist unvollständig.");
+  }
+  for (const name of BACKUP_TABELLEN) {
+    if (!Array.isArray(daten.tabellen[name])) {
+      throw new Error("Die Backup-Datei ist unvollständig (Tabelle „" + name + "“ fehlt).");
+    }
+  }
+  return daten;
+}
+
+// Zählt alle Datensätze in einem Backup.
+function backupDatensaetzeZaehlen(daten) {
+  let anzahl = 0;
+  BACKUP_TABELLEN.forEach((name) => { anzahl += (daten.tabellen[name] || []).length; });
+  return anzahl;
+}
+
+// Macht aus { typ, daten } wieder ein Foto (Blob). Wirft einen Fehler, wenn der Text beschädigt ist.
+function backupTextAlsBlob(foto) {
+  if (!foto || typeof foto.daten !== "string") {
+    throw new Error("Ein Foto in der Backup-Datei konnte nicht gelesen werden.");
+  }
+  let binaer;
+  try {
+    binaer = atob(foto.daten);
+  } catch (fehler) {
+    throw new Error("Ein Foto in der Backup-Datei konnte nicht gelesen werden.");
+  }
+  const bytes = new Uint8Array(binaer.length);
+  for (let i = 0; i < binaer.length; i++) bytes[i] = binaer.charCodeAt(i);
+  return new Blob([bytes], { type: foto.typ || "image/jpeg" });
+}
+
+// Liest eine gewählte Datei als Text.
+function backupDateiAlsText(datei) {
+  return new Promise((fertig, schiefgegangen) => {
+    const leser = new FileReader();
+    leser.onload = () => fertig(String(leser.result));
+    leser.onerror = () => schiefgegangen(new Error("Die Datei konnte nicht gelesen werden."));
+    leser.readAsText(datei);
+  });
+}
+
+// Überschreibt ALLE Daten mit dem Inhalt der Backup-Datei.
+// Prüft zuerst die ganze Datei (auch die Fotos). Bei einem Fehler bleibt nichts gelöscht.
+async function backupImportieren(text) {
+  const daten = backupTextLesen(text);
+  const tabellen = {};
+  for (const name of BACKUP_TABELLEN) {
+    tabellen[name] = daten.tabellen[name].map((zeile) => Object.assign({}, zeile));
+  }
+  for (const produkt of tabellen.produkte) {
+    if (produkt.foto === undefined || produkt.foto === null) {
+      produkt.foto = null;
+    } else if (typeof produkt.foto === "object" && typeof produkt.foto.daten === "string") {
+      produkt.foto = backupTextAlsBlob(produkt.foto);
+    } else {
+      throw new Error("Ein Foto in der Backup-Datei konnte nicht gelesen werden.");
+    }
+  }
+
+  const tabellenObjekte = BACKUP_TABELLEN.map((name) => db[name]);
+  await db.transaction("rw", tabellenObjekte, async () => {
+    for (const name of BACKUP_TABELLEN) {
+      await db[name].clear();
+    }
+    for (const name of BACKUP_TABELLEN) {
+      if (tabellen[name].length > 0) await db[name].bulkPut(tabellen[name]);
+    }
+  });
+  // Fehlende Standard-Einstellungen oder Fächer ergänzen (z. B. bei älteren Backups).
+  await dbStarten();
+  return { anzahl: backupDatensaetzeZaehlen(daten), erstelltAm: daten.erstellt_am || "" };
+}
+
+// Löscht alle Daten und legt die Standard-Daten wieder an (10 Fächer, Standard-Einstellungen, keine PIN).
+// Die Sicherheitsabfragen stellt die Oberfläche.
+async function backupDatenbankLeeren() {
+  const tabellenObjekte = BACKUP_TABELLEN.map((name) => db[name]);
+  await db.transaction("rw", tabellenObjekte, async () => {
+    for (const name of BACKUP_TABELLEN) {
+      await db[name].clear();
+    }
+  });
+  await dbStarten();
 }
