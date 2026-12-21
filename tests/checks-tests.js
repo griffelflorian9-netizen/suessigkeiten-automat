@@ -130,6 +130,14 @@ const CHECKS_TESTS = [
     gleich(m[m.length - 1].stufe, "hinweis");
     gleich(codes(m).sort(), ["fehler:ist-ueber-kapazitaet", "hinweis:mhd-bald", "warnung:kassendifferenz", "warnung:negativer-verkauf"]);
   } },
+  { name: "Sammelprüfung mit Lager: zu wenig im Lager → Warnung; ohne Angabe oder genug Lager → nichts", lauf() {
+    const d = normalerBesuch();
+    gleich(besuchPruefen(d), []);
+    d.lager = [{ produktName: "Gummibärchen", auffuellSumme: 8, bestand: 100 }];
+    gleich(besuchPruefen(d), []);
+    d.lager = [{ produktName: "Gummibärchen", auffuellSumme: 8, bestand: 5 }];
+    gleich(codes(besuchPruefen(d)), ["warnung:lager-zu-klein"]);
+  } },
   { name: "Sammelprüfung: dasselbe Produkt in zwei Fächern meldet das MHD nur einmal", lauf() {
     const d = normalerBesuch();
     d.posten[0].mhd = "2026-12-22";

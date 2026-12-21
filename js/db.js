@@ -50,7 +50,8 @@ const STANDARD_EINSTELLUNGEN = {
   kassentoleranz_euro: 2,
   pin_fehlversuche: 0,
   pin_sperre_bis: 0,
-  pin_sperrrunden: 0
+  pin_sperrrunden: 0,
+  lager_pruefung_aktiv: true
 };
 
 // Beim Start: Datenbank öffnen, 10 Fächer und Standard-Einstellungen anlegen, falls noch nicht da.

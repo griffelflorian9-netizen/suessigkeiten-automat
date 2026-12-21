@@ -89,7 +89,7 @@ function pruefeBesuchsdatum(besuchZeitMs, jetztMs, besuchTag, vorigerTag) {
   return meldungen;
 }
 
-// Auffüllung größer als der Lagerbestand. Wird ab Schritt 16 (Lager) angeschlossen.
+// Auffüllung größer als der Lagerbestand (Spezifikation 8 und Schritt 3 des Besuchs).
 function pruefeAuffuellungGegenLager(produktName, auffuellSumme, lagerbestand) {
   if (auffuellSumme <= lagerbestand) return [];
   return [pruefMeldung("warnung", "lager-zu-klein",
@@ -124,6 +124,7 @@ function pruefeMhd(produktName, mhdIso, heuteIso) {
 // Alles zusammen für einen Besuch. "d" hat diese Felder:
 //   besuchZeitMs, jetztMs, besuchTag, vorigerTag (oder null), heute
 //   kasse: { differenz, erwartet, toleranzProzent, toleranzEuro }
+//   lager (freiwillig): Liste mit { produktName, auffuellSumme, bestand }
 //   posten: Liste mit { fachNummer, produktId, produktName, kapazitaet, ist, auffuellung, rohVerkauf,
 //                       verkauf, tage, durchschnittProTag, mindestbestand, mhd }
 // Ergebnis: alle Meldungen, Fehler zuerst, dann Warnungen, dann Hinweise.
@@ -144,6 +145,11 @@ function besuchPruefen(d) {
   });
 
   alle.push(...pruefeKassendifferenz(d.kasse.differenz, d.kasse.erwartet, d.kasse.toleranzProzent, d.kasse.toleranzEuro));
+
+  // Lager (nur gefüllt, wenn die Lagerprüfung eingeschaltet ist): [{ produktName, auffuellSumme, bestand }]
+  (d.lager || []).forEach((l) => {
+    alle.push(...pruefeAuffuellungGegenLager(l.produktName, l.auffuellSumme, l.bestand));
+  });
 
   const rang = { fehler: 0, warnung: 1, hinweis: 2 };
   return alle.sort((a, b) => rang[a.stufe] - rang[b.stufe]);

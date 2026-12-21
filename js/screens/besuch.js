@@ -238,6 +238,17 @@ async function besuchSchrittZeigen(besuchId) {
     return;
   }
 
+  // Schritt 3 prüft beim Auffüllen, ob das Lager reicht.
+  let lagerDaten = null;
+  if (schritt === 3) {
+    try {
+      lagerDaten = await lagerDatenLaden();
+    } catch (fehler) {
+      lagerDaten = null;   // ohne Lagerdaten geht das Auffüllen trotzdem, nur ohne Lagerwarnung
+    }
+    if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
+  }
+
   // Schritt 4 braucht gezählte Fächer und eingegebenes Bargeld und rechnet alles zusammen.
   let abschluss = null;
   if (schritt === 4) {
@@ -297,7 +308,7 @@ async function besuchSchrittZeigen(besuchId) {
   } else if (schritt === 2) {
     besuchSchrittZweiBauen(platz, besuch, kasse, weiter);
   } else if (schritt === 3) {
-    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId);
+    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten);
   } else {
     besuchSchrittVierBauen(platz, besuch, abschluss);
   }
@@ -716,7 +727,7 @@ function besuchAuffuellmengeSpeichern(zeile, menge) {
     });
 }
 
-function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId) {
+function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten) {
   platz.appendChild(elementBauen("p", "klein",
     "Wie viele Stück legst du in jedes Fach? Mit + und − stellst du die Menge ein. „Auf Maximum“ füllt das Fach bis zur Kapazität auf."));
 
@@ -724,9 +735,31 @@ function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId) {
   summe.setAttribute("role", "status");
   platz.appendChild(summe);
 
+  // Hinweis, wenn das Lager für die geplante Auffüllung nicht reicht (nur eine Warnung, kein Verbot).
+  const lagerHinweis = elementBauen("div", "lager-hinweis");
+  lagerHinweis.setAttribute("role", "status");
+  platz.appendChild(lagerHinweis);
+
+  function lagerAktualisieren() {
+    lagerHinweis.textContent = "";
+    if (!lagerDaten || !lagerDaten.aktiv) return;
+    const summen = {};
+    zeilen.forEach((z) => { summen[z.produkt_id] = (summen[z.produkt_id] || 0) + (z.auffuellmenge || 0); });
+    Object.keys(summen).forEach((id) => {
+      if (summen[id] <= 0) return;
+      const produkt = produkteNachId[id];
+      pruefeAuffuellungGegenLager(produkt ? produkt.name : "(unbekanntes Produkt)", summen[id], lagerBestandVon(lagerDaten, Number(id)))
+        .forEach((m) => {
+          lagerHinweis.appendChild(elementBauen("p", "warnung",
+            m.text + " Du kannst trotzdem weitermachen. Trage dann den Wareneingang unter „Lager“ nach."));
+        });
+    });
+  }
+
   function summeAktualisieren() {
     const gesamt = zeilen.reduce((a, z) => a + (z.auffuellmenge || 0), 0);
     summe.textContent = "Insgesamt auffüllen: " + gesamt + " Stück";
+    lagerAktualisieren();
   }
 
   zeilen.forEach((zeile) => {
@@ -869,6 +902,7 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
   const abgeschlossene = await db.besuche.where("status").equals("abgeschlossen").toArray();
   const abgeschlosseneIds = new Set(abgeschlossene.map((b) => b.id));
   const alleZeilen = await db.besuchszeilen.toArray();
+  const lagerDaten = await lagerDatenLaden();
 
   const posten = [];
   for (const zeile of zeilen) {
@@ -887,6 +921,8 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
     // Preise zum Besuchstag (Schnappschuss für spätere Auswertungen)
     const preisVerkauf = preisAmTag(historie.filter((h) => h.produkt_id === zeile.produkt_id && h.art === "Verkauf"), dieserTag);
     const preisEinkauf = preisAmTag(historie.filter((h) => h.produkt_id === zeile.produkt_id && h.art === "Einkauf"), dieserTag);
+    // Einkaufspreis für die Auswertung: gleitender Durchschnitt der Wareneingänge, sonst der Preis aus der Preishistorie
+    const preisGleitend = lagerPreisAmTag(lagerDaten, zeile.produkt_id, dieserTag);
 
     posten.push({
       zeileId: zeile.id,
@@ -909,12 +945,29 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
       mindestbestand: produkt ? produkt.mindestbestand : 0,
       mhd: produkt ? produkt.mhd_grob : null,
       verkaufspreis: preisVerkauf !== null ? preisVerkauf : (produkt ? produkt.verkaufspreis_aktuell : null),
-      einkaufspreis: preisEinkauf !== null ? preisEinkauf : (produkt ? produkt.einkaufspreis_aktuell : null)
+      einkaufspreis: preisGleitend !== null ? preisGleitend
+        : (preisEinkauf !== null ? preisEinkauf : (produkt ? produkt.einkaufspreis_aktuell : null))
     });
   }
 
   const entnommen = besuch.bargeld_entnommen;
   const differenz = kassendifferenz(entnommen, kasse.erwartet);
+
+  // Reicht das Lager für die Auffüllung? (Summe je Produkt, nur wenn die Lagerprüfung eingeschaltet ist)
+  const lagerListe = [];
+  if (lagerDaten.aktiv) {
+    const summen = {};
+    const namen = {};
+    posten.forEach((p) => {
+      summen[p.produktId] = (summen[p.produktId] || 0) + p.auffuellung;
+      namen[p.produktId] = p.produktName;
+    });
+    Object.keys(summen).forEach((id) => {
+      if (summen[id] > 0) {
+        lagerListe.push({ produktName: namen[id], auffuellSumme: summen[id], bestand: lagerBestandVon(lagerDaten, Number(id)) });
+      }
+    });
+  }
 
   const meldungen = besuchPruefen({
     besuchZeitMs: new Date(besuch.datum_zeit).getTime(),
@@ -923,7 +976,8 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
     vorigerTag: kasse.vorigerTag,
     heute: heuteAlsIso(),
     kasse: { differenz: differenz, erwartet: kasse.erwartet, toleranzProzent: kasse.toleranzProzent, toleranzEuro: kasse.toleranzEuro },
-    posten: posten
+    posten: posten,
+    lager: lagerListe
   });
 
   return {

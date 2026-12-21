@@ -196,3 +196,65 @@ function durchschnittVerkaufProTag(fruehere) {
   }
   return tage === 0 ? null : stueck / tage;
 }
+
+// ---------- Lager und Einkaufspreis (Spezifikation 9.1) ----------
+
+// Preis auf 4 Nachkommastellen runden (z. B. 25 € für 60 Stück = 0,4167 € pro Stück).
+function preisAufVierStellenRunden(preis) {
+  return Math.round((preis + 1e-12) * 10000) / 10000;
+}
+
+// Einkaufspreis pro Stück aus dem Gesamtpreis einer Lieferung.
+function preisProStueckAusGesamt(gesamtpreis, menge) {
+  if (typeof menge !== "number" || !Number.isInteger(menge) || menge <= 0) {
+    throw new Error("Die Menge muss eine ganze Zahl über 0 sein.");
+  }
+  return preisAufVierStellenRunden(gesamtpreis / menge);
+}
+
+// Gesamtpreis einer Lieferung aus dem Preis pro Stück (auf Cent gerundet).
+function gesamtpreisAusStueckpreis(menge, preisProStueck) {
+  if (typeof menge !== "number" || !Number.isInteger(menge) || menge <= 0) {
+    throw new Error("Die Menge muss eine ganze Zahl über 0 sein.");
+  }
+  return aufCentRunden(menge * preisProStueck);
+}
+
+// Lagerbestand eines Produkts = Summe aller Wareneingänge minus Summe aller Abgänge
+// (Abgänge = ins Automatenfach aufgefüllt, Schwund im Lager). Kann negativ sein, wenn Wareneingänge fehlen.
+// Beide Listen enthalten Einträge mit { menge }.
+function lagerbestandBerechnen(zugaenge, abgaenge) {
+  let summe = 0;
+  for (const z of zugaenge) summe += z.menge;
+  for (const a of abgaenge) summe -= a.menge;
+  return summe;
+}
+
+// Gleitender Durchschnitt des Einkaufspreises pro Stück, Stand am Ende von "bisTag".
+// zugaenge: [{ tag, menge, preis }] (Wareneingänge), abgaenge: [{ tag, menge }] (Auffüllung, Schwund im Lager).
+// Bei jedem Wareneingang wird der Durchschnitt neu gebildet: (Bestand × alter Durchschnitt + Menge × neuer Preis) geteilt
+// durch den neuen Bestand. Abgänge ändern den Durchschnitt nicht, nur den Bestand.
+// War der Bestand vor einem Wareneingang leer (oder fehlen Daten), gilt der Preis der Lieferung.
+// Am selben Tag wird zuerst der Wareneingang gerechnet. Ohne Wareneingang bis zu diesem Tag: null.
+function einkaufspreisGleitend(zugaenge, abgaenge, bisTag) {
+  const ereignisse = [];
+  zugaenge.filter((z) => z.tag <= bisTag).forEach((z) => ereignisse.push({ tag: z.tag, rang: 0, menge: z.menge, preis: z.preis }));
+  abgaenge.filter((a) => a.tag <= bisTag).forEach((a) => ereignisse.push({ tag: a.tag, rang: 1, menge: a.menge }));
+  ereignisse.sort((x, y) => (x.tag !== y.tag ? (x.tag < y.tag ? -1 : 1) : x.rang - y.rang));
+
+  let bestand = 0;
+  let durchschnitt = null;
+  for (const e of ereignisse) {
+    if (e.rang === 0) {
+      if (durchschnitt === null || bestand <= 0) {
+        durchschnitt = e.preis;
+      } else {
+        durchschnitt = (bestand * durchschnitt + e.menge * e.preis) / (bestand + e.menge);
+      }
+      bestand += e.menge;
+    } else {
+      bestand -= e.menge;
+    }
+  }
+  return durchschnitt === null ? null : preisAufVierStellenRunden(durchschnitt);
+}

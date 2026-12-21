@@ -852,3 +852,22 @@ textarea.eingabe {
   resize: vertical;
   font: inherit;
 }
+
+/* ---------- Lager ---------- */
+.schalter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.schalter input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.lager-hinweis:empty {
+  display: none;
+}

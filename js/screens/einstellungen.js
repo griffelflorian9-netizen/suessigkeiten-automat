@@ -12,6 +12,21 @@ bildschirmRegistrieren("einstellungen", {
     pinKarte.appendChild(aendern);
     platz.appendChild(pinKarte);
 
+    const lagerKarte = elementBauen("section", "karte");
+    lagerKarte.appendChild(elementBauen("h2", "", "Lager"));
+    const schalter = elementBauen("label", "schalter");
+    const haken = elementBauen("input");
+    haken.type = "checkbox";
+    haken.checked = true;
+    schalter.appendChild(haken);
+    schalter.appendChild(elementBauen("span", "", "Warnen, wenn das Lager beim Auffüllen nicht reicht"));
+    lagerKarte.appendChild(schalter);
+    lagerKarte.appendChild(elementBauen("p", "klein",
+      "Wenn du kein Lager führen möchtest, schalte die Warnung aus. Der Lagerbestand wird trotzdem berechnet."));
+    einstellungLesen("lager_pruefung_aktiv").then((wert) => { haken.checked = wert !== false; });
+    haken.addEventListener("change", () => { einstellungSchreiben("lager_pruefung_aktiv", haken.checked); });
+    platz.appendChild(lagerKarte);
+
     const statusKarte = elementBauen("section", "karte");
     statusKarte.appendChild(elementBauen("h2", "", "Systemstatus"));
     ["js", "offline", "db", "speicher"].forEach((schluessel) => {

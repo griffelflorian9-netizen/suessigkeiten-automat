@@ -186,5 +186,52 @@ const ANALYTICS_TESTS = [
   { name: "Cent-Rundung: 2,675 → 2,68; −2,675 → −2,68", lauf() {
     gleich(aufCentRunden(2.675), 2.68);
     gleich(aufCentRunden(-2.675), -2.68);
+  } },
+  // ----- Lager und gleitender Einkaufspreis -----
+  { name: "Preis pro Stück aus Gesamtpreis: 25,00 € für 60 Stück = 0,4167 €; 5,00 € für 3 Stück = 1,6667 €", lauf() {
+    gleich(preisProStueckAusGesamt(25, 60), 0.4167);
+    gleich(preisProStueckAusGesamt(5, 3), 1.6667);
+    wirft(() => preisProStueckAusGesamt(5, 0), "über 0");
+    wirft(() => preisProStueckAusGesamt(5, 2.5), "über 0");
+  } },
+  { name: "Gesamtpreis aus Stückpreis: 60 Stück à 0,4167 € = 25,00 €", lauf() {
+    gleich(gesamtpreisAusStueckpreis(60, 0.4167), 25);
+    gleich(gesamtpreisAusStueckpreis(10, 0.55), 5.5);
+  } },
+  { name: "Lagerbestand: 100 + 50 Eingang, 30 + 20 Abgang = 100; fehlende Eingänge ergeben Minus", lauf() {
+    gleich(lagerbestandBerechnen([{ menge: 100 }, { menge: 50 }], [{ menge: 30 }, { menge: 20 }]), 100);
+    gleich(lagerbestandBerechnen([{ menge: 5 }], [{ menge: 7 }]), -2);
+    gleich(lagerbestandBerechnen([], []), 0);
+  } },
+  { name: "Gleitender Preis: eine Lieferung 100 × 0,40 € → 0,40 €", lauf() {
+    gleich(einkaufspreisGleitend([{ tag: "2026-12-01", menge: 100, preis: 0.4 }], [], "2026-12-20"), 0.4);
+  } },
+  { name: "Gleitender Preis: 100 × 0,40 € und 100 × 0,60 € ohne Abgang → 0,50 €", lauf() {
+    gleich(einkaufspreisGleitend([
+      { tag: "2026-12-01", menge: 100, preis: 0.4 }, { tag: "2026-12-10", menge: 100, preis: 0.6 }
+    ], [], "2026-12-20"), 0.5);
+  } },
+  { name: "Gleitender Preis mit Abgang: 100 × 0,40, dann 50 raus, dann 100 × 0,60 → (20 + 60) / 150 = 0,5333 €", lauf() {
+    const zu = [{ tag: "2026-12-01", menge: 100, preis: 0.4 }, { tag: "2026-12-10", menge: 100, preis: 0.6 }];
+    const ab = [{ tag: "2026-12-05", menge: 50 }];
+    gleich(einkaufspreisGleitend(zu, ab, "2026-12-20"), 0.5333);
+    gleich(einkaufspreisGleitend(zu, ab, "2026-12-09"), 0.4);     // Stand vor der zweiten Lieferung
+  } },
+  { name: "Gleitender Preis: war das Lager leer, gilt der Preis der neuen Lieferung", lauf() {
+    const zu = [{ tag: "2026-12-01", menge: 10, preis: 0.4 }, { tag: "2026-12-10", menge: 10, preis: 0.6 }];
+    gleich(einkaufspreisGleitend(zu, [{ tag: "2026-12-05", menge: 10 }], "2026-12-20"), 0.6);
+  } },
+  { name: "Gleitender Preis: Abgang vor jedem Wareneingang (fehlende Daten) → Preis der Lieferung", lauf() {
+    gleich(einkaufspreisGleitend([{ tag: "2026-12-10", menge: 10, preis: 0.6 }], [{ tag: "2026-12-05", menge: 5 }], "2026-12-20"), 0.6);
+  } },
+  { name: "Gleitender Preis: am selben Tag zählt der Wareneingang vor dem Abgang", lauf() {
+    // 10 × 0,40 am 01.12.; am 05.12. gehen 10 raus UND kommen 10 × 0,60 rein → Eingang zuerst: (10 × 0,40 + 10 × 0,60) / 20 = 0,50
+    gleich(einkaufspreisGleitend(
+      [{ tag: "2026-12-01", menge: 10, preis: 0.4 }, { tag: "2026-12-05", menge: 10, preis: 0.6 }],
+      [{ tag: "2026-12-05", menge: 10 }], "2026-12-20"), 0.5);
+  } },
+  { name: "Gleitender Preis ohne Wareneingang bis zu diesem Tag → nicht berechenbar (null)", lauf() {
+    gleich(einkaufspreisGleitend([], [], "2026-12-20"), null);
+    gleich(einkaufspreisGleitend([{ tag: "2026-12-25", menge: 10, preis: 0.6 }], [], "2026-12-20"), null);
   } }
 ];
