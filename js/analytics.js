@@ -792,6 +792,132 @@ function fachReichweiten(zeilen, produkte, faecher, tagIso, tage) {
   return liste;
 }
 
+// ---------- Nächster Besuch und Auffüllvorschlag (Spezifikation 9.7) ----------
+
+// Median der Besuchsabstände in Tagen aus abgeschlossenen Besuchen.
+// Eingabe: Liste mit { status, datum: "JJJJ-MM-TT" } oder { status, datum_zeit: ISO-Zeitpunkt }.
+// Entwürfe und stornierte Besuche zählen nicht. Abstände von 0 Tagen (zwei Besuche am selben Tag)
+// werden nicht mitgezählt. Ohne Abstand (weniger als 2 Besuche): null.
+function medianBesuchsabstand(besuche) {
+  const tageListe = [];
+  for (const b of besuche || []) {
+    if (!b || b.status !== "abgeschlossen") continue;
+    let tag = b.datum;
+    if (!tag && typeof b.datum_zeit === "string") tag = b.datum_zeit.slice(0, 10);
+    if (!tag) continue;
+    tageListe.push({ tag: tag, id: b.id || 0 });
+  }
+  tageListe.sort((a, b) => (a.tag !== b.tag ? (a.tag < b.tag ? -1 : 1) : a.id - b.id));
+  const abstaende = [];
+  for (let i = 1; i < tageListe.length; i++) {
+    let tage;
+    try {
+      tage = tageZwischen(tageListe[i - 1].tag, tageListe[i].tag);
+    } catch (fehler) {
+      continue;
+    }
+    if (tage > 0) abstaende.push(tage);
+  }
+  if (abstaende.length === 0) return null;
+  abstaende.sort((a, b) => a - b);
+  const mitte = Math.floor(abstaende.length / 2);
+  return abstaende.length % 2 === 1 ? abstaende[mitte] : (abstaende[mitte - 1] + abstaende[mitte]) / 2;
+}
+
+// Tage, bis der Bestand eines Fachs den Mindestbestand erreicht (Reichweite minus Puffer).
+// tempoProTag <= 0 oder fehlend: null (nicht berechenbar). Kann negativ sein, wenn der Bestand schon
+// unter dem Mindestbestand liegt.
+function tageBisMindestbestand(bestand, mindestbestand, tempoProTag) {
+  if (typeof tempoProTag !== "number" || !isFinite(tempoProTag) || tempoProTag <= 0) return null;
+  const mindest = (typeof mindestbestand === "number" && isFinite(mindestbestand)) ? mindestbestand : 0;
+  return (bestand - mindest) / tempoProTag;
+}
+
+// Nächster sinnvoller Besuch: Für jedes belegte Fach die Tage bis zum Mindestbestand berechnen.
+// Der kleinste Wert minus 1 Tag (abgerundet, nie unter 0) ist der Vorschlag (Spezifikation 9.7).
+// Fächer ohne Verkaufstempo (keine Daten oder Tempo 0) können nicht berechnet werden.
+// Ergebnis: { tage (Vorschlag oder null), sofort, kleinsterTage, engstesFach, faecher }
+function naechsterBesuchErmitteln(zeilen, produkte, faecher, heuteIso, tempoTage) {
+  const produktNachId = {};
+  (produkte || []).forEach((p) => { if (p && p.name !== "__TEST__") produktNachId[p.id] = p; });
+  const tempoNachProdukt = {};
+  const liste = [];
+  let engstesFach = null;
+  let kleinster = null;
+  (faecher || []).slice().sort((a, b) => a.nummer - b.nummer).forEach((f) => {
+    if (!f || f.produkt_id === null || f.produkt_id === undefined) return;
+    const p = produktNachId[f.produkt_id];
+    if (!p) return;
+    if (!(p.id in tempoNachProdukt)) {
+      tempoNachProdukt[p.id] = verkaufstempoErmitteln(zeilen, p.id, heuteIso, tempoTage);
+    }
+    const tempo = tempoNachProdukt[p.id];
+    const mindest = p.mindestbestand || 0;
+    const tempoProTag = tempo.vorhanden ? tempo.proTag : null;
+    const tage = tageBisMindestbestand(f.bestand_aktuell, mindest, tempoProTag);
+    const eintrag = {
+      fachId: f.id, fachNummer: f.nummer, produktId: p.id, produktName: p.name,
+      mindestbestand: mindest, bestand: f.bestand_aktuell, tempoProTag: tempoProTag, tageBisMindestbestand: tage
+    };
+    liste.push(eintrag);
+    if (tage !== null && (kleinster === null || tage < kleinster)) {
+      kleinster = tage;
+      engstesFach = eintrag;
+    }
+  });
+  if (kleinster === null) {
+    return { tage: null, sofort: false, kleinsterTage: null, engstesFach: null, faecher: liste };
+  }
+  const vorschlag = Math.max(0, Math.floor(kleinster - 1 + 1e-9));
+  return { tage: vorschlag, sofort: vorschlag === 0, kleinsterTage: kleinster, engstesFach: engstesFach, faecher: liste };
+}
+
+// Auffüllvorschlag je belegtem Fach (Spezifikation 9.7):
+//   Bedarf = aufrunden(Verkaufstempo pro Tag × Tage bis zum nächsten Besuch × Sicherheitsfaktor)
+//   Auffüllmenge = Bedarf − Bestand, mindestens 0 und begrenzt auf den freien Platz (Kapazität − Bestand).
+// Ist der Bedarf größer als die Kapazität, gilt das Fach als zu klein (fachZuKlein).
+// Ohne Verkaufstempo-Daten: berechenbar false. Bei Tempo 0: Bedarf und Auffüllmenge 0.
+// Ergebnis: Liste (sortiert nach Fachnummer) mit { fachId, fachNummer, produktId, produktName, bestand,
+//   kapazitaet, tempoProTag, tageBisBesuch, sicherheitsfaktor, bedarf, auffuellmenge, fachZuKlein, berechenbar }.
+// Ungültige Tage oder Sicherheitsfaktoren werden durch 14 Tage bzw. 1,2 ersetzt.
+function auffuellvorschlaege(zeilen, produkte, faecher, tagIso, tageBisBesuch, sicherheitsfaktor, tempoTage) {
+  const tage = (typeof tageBisBesuch === "number" && isFinite(tageBisBesuch) && tageBisBesuch > 0) ? tageBisBesuch : 14;
+  const faktor = (typeof sicherheitsfaktor === "number" && isFinite(sicherheitsfaktor) && sicherheitsfaktor > 0) ? sicherheitsfaktor : 1.2;
+  const produktNachId = {};
+  (produkte || []).forEach((p) => { if (p && p.name !== "__TEST__") produktNachId[p.id] = p; });
+  const tempoNachProdukt = {};
+  const liste = [];
+  (faecher || []).slice().sort((a, b) => a.nummer - b.nummer).forEach((f) => {
+    if (!f || f.produkt_id === null || f.produkt_id === undefined) return;
+    const p = produktNachId[f.produkt_id];
+    if (!p) return;
+    if (!(p.id in tempoNachProdukt)) {
+      tempoNachProdukt[p.id] = verkaufstempoErmitteln(zeilen, p.id, tagIso, tempoTage);
+    }
+    const tempo = tempoNachProdukt[p.id];
+    const bestand = (typeof f.bestand_aktuell === "number" && isFinite(f.bestand_aktuell)) ? f.bestand_aktuell : 0;
+    const kapazitaet = (typeof f.kapazitaet === "number" && isFinite(f.kapazitaet) && f.kapazitaet >= 0) ? f.kapazitaet : 0;
+    if (!tempo.vorhanden) {
+      liste.push({
+        fachId: f.id, fachNummer: f.nummer, produktId: p.id, produktName: p.name,
+        bestand: bestand, kapazitaet: kapazitaet, tempoProTag: null, tageBisBesuch: tage,
+        sicherheitsfaktor: faktor, bedarf: null, auffuellmenge: null, fachZuKlein: false, berechenbar: false
+      });
+      return;
+    }
+    const bedarf = Math.max(0, Math.ceil(tempo.proTag * tage * faktor - 1e-9));
+    const fachZuKlein = bedarf > kapazitaet;
+    const freierPlatz = Math.max(0, kapazitaet - bestand);
+    const auffuellmenge = Math.max(0, Math.min(bedarf - bestand, freierPlatz));
+    liste.push({
+      fachId: f.id, fachNummer: f.nummer, produktId: p.id, produktName: p.name,
+      bestand: bestand, kapazitaet: kapazitaet, tempoProTag: tempo.proTag, tageBisBesuch: tage,
+      sicherheitsfaktor: faktor, bedarf: bedarf, auffuellmenge: auffuellmenge, fachZuKlein: fachZuKlein, berechenbar: true
+    });
+  });
+  return liste;
+}
+
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
 
 // Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.

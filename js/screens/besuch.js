@@ -249,6 +249,45 @@ async function besuchSchrittZeigen(besuchId) {
     if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
   }
 
+  // Schritt 3 zeigt Auffüllvorschläge (Schritt 31): Verkaufstempo, Median der Besuchsabstände,
+  // Sicherheitsfaktor. Als Bestand zählt der in Schritt 1 gezählte Ist-Bestand.
+  let auffuellDaten = null;
+  if (schritt === 3) {
+    try {
+      const abgeschlossene = await db.besuche.where("status").equals("abgeschlossen").toArray();
+      const ids = new Set(abgeschlossene.map((b) => b.id));
+      const verlaufZeilen = (await db.besuchszeilen.toArray()).filter((z) => ids.has(z.besuch_id));
+      const sicherheitsfaktor = await einstellungLesen("sicherheitsfaktor");
+      const zielreichweite = await einstellungLesen("zielreichweite_tage");
+      const median = medianBesuchsabstand(abgeschlossene.map((b) => ({
+        status: b.status,
+        datum: datumAlsIso(new Date(b.datum_zeit))
+      })));
+      const standardTage = (typeof zielreichweite === "number" && zielreichweite > 0) ? zielreichweite : 14;
+      const tageBisBesuch = median === null ? standardTage : median;
+      const faktor = (typeof sicherheitsfaktor === "number" && sicherheitsfaktor > 0) ? sicherheitsfaktor : 1.2;
+      const faecherMitIst = zeilen.map((z) => {
+        const fach = faecherNachId[z.fach_id];
+        return {
+          id: fach.id,
+          nummer: fach.nummer,
+          produkt_id: z.produkt_id,
+          bestand_aktuell: z.bestand_ist,
+          kapazitaet: fach.kapazitaet
+        };
+      });
+      auffuellDaten = {
+        medianVorhanden: median !== null,
+        tageBisBesuch: tageBisBesuch,
+        sicherheitsfaktor: faktor,
+        vorschlaege: auffuellvorschlaege(verlaufZeilen, produkte, faecherMitIst, heuteAlsIso(), tageBisBesuch, faktor, 28)
+      };
+    } catch (fehler) {
+      auffuellDaten = null;   // ohne Vorschläge geht das Auffüllen trotzdem
+    }
+    if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
+  }
+
   // Schritt 4 braucht gezählte Fächer und eingegebenes Bargeld und rechnet alles zusammen.
   let abschluss = null;
   if (schritt === 4) {
@@ -308,7 +347,7 @@ async function besuchSchrittZeigen(besuchId) {
   } else if (schritt === 2) {
     besuchSchrittZweiBauen(platz, besuch, kasse, weiter);
   } else if (schritt === 3) {
-    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten);
+    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten, auffuellDaten);
   } else {
     besuchSchrittVierBauen(platz, besuch, abschluss);
   }
@@ -727,12 +766,23 @@ function besuchAuffuellmengeSpeichern(zeile, menge) {
     });
 }
 
-function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten) {
+function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten, auffuellDaten) {
   platz.appendChild(elementBauen("p", "klein",
     "Wie viele Stück legst du in jedes Fach? Mit + und − stellst du die Menge ein. „Auf Maximum“ füllt das Fach bis zur Kapazität auf. " +
     "Darunter kannst du Schwund (z. B. abgelaufene Ware) erfassen und das MHD aktualisieren."));
   platz.appendChild(elementBauen("p", "klein",
     "Schwund zählt nicht als Verkauf und mindert das erwartete Bargeld. Prüfe in Schritt 2, ob die Kassendifferenz noch stimmt."));
+
+  const vorschlagNachFach = {};
+  if (auffuellDaten) {
+    auffuellDaten.vorschlaege.forEach((v) => { vorschlagNachFach[v.fachId] = v; });
+    const faktorText = String(auffuellDaten.sicherheitsfaktor).replace(".", ",");
+    platz.appendChild(elementBauen("p", "klein", auffuellDaten.medianVorhanden
+      ? "Auffüllvorschlag: Verkaufstempo der letzten 28 Tage, " + tageKurzText(auffuellDaten.tageBisBesuch) +
+        " bis zum nächsten Besuch (Median der letzten Besuchsabstände) und Sicherheitsfaktor " + faktorText + "."
+      : "Auffüllvorschlag: Es gibt noch zu wenige Besuche für einen Median der Besuchsabstände. " +
+        "Es werden " + tageKurzText(auffuellDaten.tageBisBesuch) + " bis zum nächsten Besuch angenommen."));
+  }
 
   const summe = elementBauen("p", "zaehl-fortschritt");
   summe.setAttribute("role", "status");
@@ -768,13 +818,13 @@ function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, la
   zeilen.forEach((zeile) => {
     const fach = faecherNachId[zeile.fach_id];
     const produkt = produkteNachId[zeile.produkt_id];
-    platz.appendChild(besuchAuffuellkarteBauen(zeile, fach, produkt, summeAktualisieren));
+    platz.appendChild(besuchAuffuellkarteBauen(zeile, fach, produkt, summeAktualisieren, vorschlagNachFach[zeile.fach_id] || null));
   });
   summeAktualisieren();
 }
 
-// Eine Karte pro Fach: Minus, Menge, Plus und "Auf Maximum".
-function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung) {
+// Eine Karte pro Fach: Minus, Menge, Plus, "Auf Maximum" und Auffüllvorschlag (Schritt 31).
+function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung, vorschlag) {
   const karte = elementBauen("section", "zaehlkarte");
   const platzFrei = Math.max(0, fach.kapazitaet - zeile.bestand_ist);
 
@@ -811,6 +861,32 @@ function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung) {
   const maximum = elementBauen("button", "knopf knopf-hell knopf-klein", "Auf Maximum auffüllen");
   maximum.type = "button";
   koerper.appendChild(maximum);
+
+  // ----- Auffüllvorschlag (Schritt 31, Spezifikation 9.7) -----
+  if (vorschlag) {
+    const box = elementBauen("div", "vorschlag-box");
+    if (!vorschlag.berechenbar) {
+      box.appendChild(elementBauen("p", "klein", "Noch keine Verkaufsdaten für dieses Produkt. Kein Auffüllvorschlag möglich."));
+    } else {
+      box.appendChild(elementBauen("p", "vorschlag-text", "Auffüllvorschlag: " + vorschlag.auffuellmenge + " Stück"));
+      box.appendChild(elementBauen("p", "klein",
+        "Bedarf: " + vorschlag.bedarf + " Stück für ca. " + tageKurzText(vorschlag.tageBisBesuch) +
+        " (Sicherheitsfaktor " + String(vorschlag.sicherheitsfaktor).replace(".", ",") + ")."));
+      if (vorschlag.fachZuKlein) {
+        box.appendChild(elementBauen("p", "warnung", "Fach zu klein, Ausverkauf wahrscheinlich."));
+      }
+      if (vorschlag.auffuellmenge > 0) {
+        const uebernehmen = elementBauen("button", "knopf knopf-hell knopf-klein", "Vorschlag übernehmen");
+        uebernehmen.type = "button";
+        uebernehmen.setAttribute("aria-label", "Auffüllvorschlag für Fach " + fach.nummer + " übernehmen");
+        uebernehmen.addEventListener("click", () => mengeSetzen(vorschlag.auffuellmenge, true));
+        box.appendChild(uebernehmen);
+      } else {
+        box.appendChild(elementBauen("p", "klein", "Kein Auffüllen nötig."));
+      }
+    }
+    koerper.appendChild(box);
+  }
 
   const danach = elementBauen("p", "klein auffuell-danach");
   koerper.appendChild(danach);

@@ -143,6 +143,10 @@ async function cockpitZeigen(platz, meineNr) {
 
   platz.appendChild(cockpitEmpfehlungenKarteBauen(empfehlungen));
 
+  // Nächster sinnvoller Besuch (Schritt 31, Spezifikation 9.7)
+  const naechsterBesuch = naechsterBesuchErmitteln(zeilenAbgeschlossen, produkte, faecher, heute);
+  platz.appendChild(cockpitNaechsterBesuchKarteBauen(naechsterBesuch));
+
   const knopf = elementBauen("a", "knopf knopf-gross", "Neuer Besuch");
   knopf.href = "#besuch";
   platz.appendChild(knopf);
@@ -182,6 +186,36 @@ function cockpitEmpfehlungenKarteBauen(empfehlungen) {
     liste.appendChild(eintrag);
   });
   karte.appendChild(liste);
+  return karte;
+}
+
+// Karte "Nächster Besuch": Vorschlag, wann der nächste Besuch sinnvoll ist (Schritt 31).
+function cockpitNaechsterBesuchKarteBauen(info) {
+  const karte = elementBauen("section", "karte naechster-besuch");
+  karte.appendChild(elementBauen("h2", "", "Nächster Besuch"));
+  if (!info || info.tage === null) {
+    karte.appendChild(elementBauen("p", "",
+      "Noch keine Verkaufsdaten für einen Vorschlag. Sobald du Besuche gespeichert hast, zeigt die App hier, " +
+      "wann der nächste Besuch sinnvoll ist."));
+    return karte;
+  }
+  const text = info.tage === 0
+    ? "Nächster Besuch sinnvoll jetzt."
+    : "Nächster Besuch sinnvoll in ca. " + info.tage + (info.tage === 1 ? " Tag." : " Tagen.");
+  karte.appendChild(elementBauen("p", "naechster-besuch-text", text));
+  if (info.engstesFach) {
+    const f = info.engstesFach;
+    let zusatz;
+    if (f.tageBisMindestbestand < 0) {
+      zusatz = "Der Bestand in Fach " + f.fachNummer + " („" + f.produktName + "“) liegt unter dem Mindestbestand (" +
+        f.mindestbestand + " Stück).";
+    } else {
+      zusatz = "Engstes Fach: Fach " + f.fachNummer + " („" + f.produktName + "\u201c). Der Bestand reicht noch ca. " +
+        tageKurzText(f.tageBisMindestbestand) + " bis zum Mindestbestand (" + f.mindestbestand + " Stück).";
+    }
+    karte.appendChild(elementBauen("p", "klein", zusatz));
+  }
+  karte.appendChild(elementBauen("p", "klein", "Der Vorschlag ist ein Anhaltspunkt. Passe ihn an deinen Alltag an."));
   return karte;
 }
 

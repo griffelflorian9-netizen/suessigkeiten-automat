@@ -799,5 +799,142 @@ const ANALYTICS_TESTS = [
     gleich(Math.round(a.produkte[1].anteil * 100) / 100, 85.71);
     gleich(a.produkte[2].anteil, 100);
     gleich(a.produkte[3].anteil, 100);
+  } },
+  { name: "Median der Besuchsabstände: 7 Tage; ignoriert Entwürfe, stornierte und gleiche Tage; ohne Abstand null", lauf() {
+    const b = (datum, status) => ({ datum: datum, status: status || "abgeschlossen" });
+    gleich(medianBesuchsabstand([b("2026-12-08"), b("2026-12-01"), b("2026-12-15")]), 7);
+    gleich(medianBesuchsabstand([b("2026-12-01"), b("2026-12-06"), b("2026-12-15"), b("2026-12-25"), b("2027-01-10")]), 9.5);
+    gleich(medianBesuchsabstand([b("2026-12-01"), b("2026-12-05", "Entwurf"), b("2026-12-20", "storniert"), b("2026-12-08"), b("2026-12-15")]), 7);
+    gleich(medianBesuchsabstand([b("2026-12-01"), b("2026-12-01"), b("2026-12-08")]), 7);
+    gleich(medianBesuchsabstand([b("2026-12-08"), b("2026-12-01")]), 7);
+    gleich(medianBesuchsabstand([b("2026-12-01")]), null);
+    gleich(medianBesuchsabstand([]), null);
+    gleich(medianBesuchsabstand([
+      { status: "abgeschlossen", datum_zeit: "2026-12-01T10:00:00.000Z" },
+      { status: "abgeschlossen", datum_zeit: "2026-12-08T10:00:00.000Z" }
+    ]), 7);
+  } },
+  { name: "Nächster Besuch: kleinstes Fach (10−2)/2 = 4 Tage → Vorschlag in 3 Tagen; freie Fächer und __TEST__ ignoriert", lauf() {
+    const produkte = [
+      { id: 1, name: "Gummibärchen", mindestbestand: 2 },
+      { id: 2, name: "Lakritz", mindestbestand: 0 },
+      { id: 99, name: "__TEST__", mindestbestand: 0 }
+    ];
+    const faecher = [
+      { id: 11, nummer: 2, produkt_id: 2, bestand_aktuell: 5, kapazitaet: 10 },
+      { id: 12, nummer: 1, produkt_id: 1, bestand_aktuell: 10, kapazitaet: 20 },
+      { id: 13, nummer: 3, produkt_id: null, bestand_aktuell: 0, kapazitaet: 10 },
+      { id: 14, nummer: 4, produkt_id: 99, bestand_aktuell: 5, kapazitaet: 10 }
+    ];
+    const zeilen = [
+      { produkt_id: 1, verkauf_berechnet: 14, zeitraum_von: "2026-12-15", zeitraum_bis: "2026-12-22" },
+      { produkt_id: 2, verkauf_berechnet: 28, zeitraum_von: "2026-11-24", zeitraum_bis: "2026-12-22" }
+    ];
+    const n = naechsterBesuchErmitteln(zeilen, produkte, faecher, "2026-12-22");
+    gleich(n.tage, 3);
+    gleich(n.sofort, false);
+    gleich(n.kleinsterTage, 4);
+    gleich(n.engstesFach.fachNummer, 1);
+    gleich(n.engstesFach.produktName, "Gummibärchen");
+    gleich(n.engstesFach.mindestbestand, 2);
+    gleich(n.engstesFach.tageBisMindestbestand, 4);
+    gleich(n.faecher.length, 2);
+    gleich(n.faecher.map((f) => f.fachNummer), [1, 2]);
+    gleich(n.faecher.map((f) => f.tageBisMindestbestand), [4, 5]);
+  } },
+  { name: "Nächster Besuch: unter Mindestbestand → sofort; 6,5 Tage → Vorschlag 5 Tage; ohne Verkaufstempo → null", lauf() {
+    const produkte = [{ id: 1, name: "Gummibärchen", mindestbestand: 3 }];
+    const zeilen = [{ produkt_id: 1, verkauf_berechnet: 14, zeitraum_von: "2026-12-15", zeitraum_bis: "2026-12-22" }];
+    const unter = naechsterBesuchErmitteln(zeilen, produkte,
+      [{ id: 1, nummer: 1, produkt_id: 1, bestand_aktuell: 1, kapazitaet: 20 }], "2026-12-22");
+    gleich(unter.tage, 0);
+    gleich(unter.sofort, true);
+    gleich(unter.kleinsterTage, -1);
+    gleich(unter.engstesFach.fachNummer, 1);
+    const knapp = naechsterBesuchErmitteln(zeilen, produkte,
+      [{ id: 1, nummer: 1, produkt_id: 1, bestand_aktuell: 16, kapazitaet: 20 }], "2026-12-22");
+    gleich(knapp.kleinsterTage, 6.5);
+    gleich(knapp.tage, 5);
+    gleich(knapp.sofort, false);
+    const ohne = naechsterBesuchErmitteln([], produkte,
+      [{ id: 1, nummer: 1, produkt_id: 1, bestand_aktuell: 10, kapazitaet: 20 }], "2026-12-22");
+    gleich(ohne.tage, null);
+    gleich(ohne.sofort, false);
+    gleich(ohne.kleinsterTage, null);
+    gleich(ohne.engstesFach, null);
+    gleich(ohne.faecher.length, 1);
+    gleich(ohne.faecher[0].tempoProTag, null);
+    gleich(ohne.faecher[0].tageBisMindestbestand, null);
+    const tempoNull = naechsterBesuchErmitteln(
+      [{ produkt_id: 1, verkauf_berechnet: 0, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }],
+      produkte, [{ id: 1, nummer: 1, produkt_id: 1, bestand_aktuell: 10, kapazitaet: 20 }], "2026-12-22");
+    gleich(tempoNull.tage, null);
+    gleich(tempoNull.faecher[0].tempoProTag, 0);
+    gleich(tempoNull.faecher[0].tageBisMindestbestand, null);
+  } },
+  { name: "Auffüllvorschläge: Bedarf 17, Menge 12; Begrenzung auf Kapazität mit Warnung; Tempo 0; keine Daten", lauf() {
+    const produkte = [
+      { id: 11, name: "Gummibärchen" }, { id: 12, name: "Lakritz" }, { id: 13, name: "Schokolade" },
+      { id: 14, name: "Kaugummi" }, { id: 15, name: "Bonbons" }
+    ];
+    const zeile = (id, verkauf, von, bis) => ({ produkt_id: id, verkauf_berechnet: verkauf, zeitraum_von: von, zeitraum_bis: bis });
+    const zeilen = [
+      zeile(11, 14, "2026-12-15", "2026-12-22"),
+      zeile(12, 14, "2026-12-15", "2026-12-22"),
+      zeile(13, 14, "2026-12-15", "2026-12-22"),
+      zeile(14, 0, "2026-12-20", "2026-12-21")
+    ];
+    const faecher = [
+      { id: 1, nummer: 1, produkt_id: 11, bestand_aktuell: 5, kapazitaet: 20 },
+      { id: 2, nummer: 2, produkt_id: 12, bestand_aktuell: 15, kapazitaet: 20 },
+      { id: 3, nummer: 3, produkt_id: 13, bestand_aktuell: 3, kapazitaet: 10 },
+      { id: 4, nummer: 4, produkt_id: 14, bestand_aktuell: 4, kapazitaet: 10 },
+      { id: 5, nummer: 5, produkt_id: 15, bestand_aktuell: 4, kapazitaet: 10 }
+    ];
+    const v = auffuellvorschlaege(zeilen, produkte, faecher, "2026-12-22", 7, 1.2, 28);
+    gleich(v.length, 5);
+    gleich(v.map((x) => x.fachNummer), [1, 2, 3, 4, 5]);
+    gleich(v[0].tempoProTag, 2);
+    gleich(v[0].tageBisBesuch, 7);
+    gleich(v[0].bedarf, 17);
+    gleich(v[0].auffuellmenge, 12);
+    gleich(v[0].fachZuKlein, false);
+    gleich(v[0].berechenbar, true);
+    gleich(v[1].bedarf, 17);
+    gleich(v[1].auffuellmenge, 2);
+    gleich(v[1].fachZuKlein, false);
+    gleich(v[2].bedarf, 17);
+    gleich(v[2].auffuellmenge, 7);
+    gleich(v[2].fachZuKlein, true);
+    gleich(v[3].tempoProTag, 0);
+    gleich(v[3].bedarf, 0);
+    gleich(v[3].auffuellmenge, 0);
+    gleich(v[3].fachZuKlein, false);
+    gleich(v[3].berechenbar, true);
+    gleich(v[4].berechenbar, false);
+    gleich(v[4].tempoProTag, null);
+    gleich(v[4].bedarf, null);
+    gleich(v[4].auffuellmenge, null);
+    gleich(v[4].fachZuKlein, false);
+  } },
+  { name: "Auffüllvorschläge: Rundung 2,5 × 14 × 1,2 = 42 (nicht 43); ungültige Werte → 14 Tage und 1,2; Menge nie unter 0", lauf() {
+    const produkte = [{ id: 1, name: "Gummibärchen" }];
+    const zeilen = [{ produkt_id: 1, verkauf_berechnet: 35, zeitraum_von: "2026-12-08", zeitraum_bis: "2026-12-22" }];
+    const faecher = [{ id: 1, nummer: 1, produkt_id: 1, bestand_aktuell: 10, kapazitaet: 50 }];
+    const v = auffuellvorschlaege(zeilen, produkte, faecher, "2026-12-22", 14, 1.2, 28);
+    gleich(v[0].tempoProTag, 2.5);
+    gleich(v[0].bedarf, 42);
+    gleich(v[0].auffuellmenge, 32);
+    gleich(v[0].fachZuKlein, false);
+    const ersatz = auffuellvorschlaege(zeilen, produkte, faecher, "2026-12-22", 0, 0, 28);
+    gleich(ersatz[0].tageBisBesuch, 14);
+    gleich(ersatz[0].sicherheitsfaktor, 1.2);
+    gleich(ersatz[0].bedarf, 42);
+    gleich(ersatz[0].auffuellmenge, 32);
+    const voll = auffuellvorschlaege(zeilen, produkte,
+      [{ id: 1, nummer: 1, produkt_id: 1, bestand_aktuell: 50, kapazitaet: 50 }], "2026-12-22", 14, 1.2, 28);
+    gleich(voll[0].bedarf, 42);
+    gleich(voll[0].auffuellmenge, 0);
+    gleich(voll[0].fachZuKlein, false);
   } }
 ];

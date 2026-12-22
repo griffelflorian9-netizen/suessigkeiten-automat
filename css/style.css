@@ -1443,3 +1443,28 @@ textarea.eingabe {
 .abc-klasse.abc-c {
   background: #6b5a48;
 }
+
+/* ---------- Nächster Besuch und Auffüllvorschlag (Schritt 31) ---------- */
+.naechster-besuch-text {
+  font-weight: 700;
+  color: #b3261e;
+  overflow-wrap: anywhere;
+}
+
+.vorschlag-box {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: #eef4fb;
+  border: 1px solid #c5d8ee;
+  border-radius: 12px;
+}
+
+.vorschlag-box .vorschlag-text {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: #1f3f63;
+}
+
+.vorschlag-box .warnung {
+  margin: 8px 0;
+}
