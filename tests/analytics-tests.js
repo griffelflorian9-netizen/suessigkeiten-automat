@@ -1111,5 +1111,35 @@ const ANALYTICS_TESTS = [
     gleich(leer.spalten.length, 2);
     gleich(leer.maxWert, 0);
     gleich(leer.gesamt, 0);
+  } },
+  { name: "Diagramm-Verlauf Wochen: Umsatz und Rohgewinn je KW, gleichmäßig auf Tage verteilt (21 € / 14 € über 7 Tage → KW 51: 18/12, KW 52: 3/2)", lauf() {
+    const zeilen = [{ produkt_id: 1, verkauf_berechnet: 14, umsatz_berechnet: 21, einkaufspreis_zum_besuch: 0.5,
+      zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    const v = umsatzVerlaufErmitteln(zeilen, "2026-12-22", "woche", 2);
+    gleich(v.art, "woche");
+    gleich(v.labels, ["KW 51", "KW 52"]);
+    gleich(v.umsatz, [18, 3]);
+    gleich(v.rohgewinn, [12, 2]);
+    gleich(v.gesamt, 21);
+    const voll = umsatzVerlaufErmitteln(zeilen, "2026-12-22", "woche", 12);
+    gleich(voll.labels.length, 12);
+    gleich(voll.labels[0], "KW 41");
+    gleich(voll.labels[11], "KW 52");
+    gleich(voll.umsatz[10], 18);
+    gleich(voll.umsatz[11], 3);
+    gleich(voll.umsatz.slice(0, 10), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  } },
+  { name: "Diagramm-Verlauf Monate: Umsatz und Rohgewinn je Monat (45 € / 30 € im November, 0 im Dezember)", lauf() {
+    const zeilen = [{ produkt_id: 1, verkauf_berechnet: 30, umsatz_berechnet: 45, einkaufspreis_zum_besuch: 0.5,
+      zeitraum_von: "2026-10-31", zeitraum_bis: "2026-11-30" }];
+    const v = umsatzVerlaufErmitteln(zeilen, "2026-12-15", "monat", 2);
+    gleich(v.art, "monat");
+    gleich(v.labels, ["Nov 26", "Dez 26"]);
+    gleich(v.umsatz, [45, 0]);
+    gleich(v.rohgewinn, [30, 0]);
+    gleich(v.gesamt, 45);
+    const leer = umsatzVerlaufErmitteln([], "2026-12-15", "woche", 3);
+    gleich(leer.gesamt, 0);
+    gleich(leer.umsatz, [0, 0, 0]);
   } }
 ];

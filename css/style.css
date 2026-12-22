@@ -1560,3 +1560,16 @@ textarea.eingabe {
 .heatmap-stufe-2 { background: #9cc3e8; }
 .heatmap-stufe-3 { background: #5a97d0; }
 .heatmap-stufe-4 { background: #2c6ba8; }
+
+/* ---------- Diagramme (Schritt 34) ---------- */
+.diagramm-box {
+  position: relative;
+  height: 260px;
+  margin-top: 8px;
+}
+
+.diagramm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

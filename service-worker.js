@@ -2,7 +2,7 @@
 // WICHTIG: Immer wenn du eine Datei änderst, die Versionsnummer unten um 1 erhöhen
 // (und in js/app.js die APP_VERSION gleich mitändern)!
 // Sonst zeigt das Handy weiterhin die alte Version.
-const VERSION = "v32";
+const VERSION = "v33";
 const CACHE_NAME = "suessigkeiten-automat-" + VERSION;
 
 // Alle Dateien, die offline verfügbar sein müssen.
@@ -32,6 +32,7 @@ const DATEIEN = [
   "./js/screens/einstellungen.js",
   "./js/screens/mehr.js",
   "./lib/dexie.min.js",
+  "./lib/chart.min.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

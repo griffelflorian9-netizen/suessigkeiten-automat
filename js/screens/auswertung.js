@@ -6,6 +6,7 @@ let auswertungZeichenNr = 0;
 let auswertungArt = "woche";
 let auswertungTag = null;     // Tag im gewählten Zeitraum; null = heute
 let auswertungHeatmapArt = "woche";   // Spalten der Heatmap: "woche" oder "monat"
+let auswertungDiagramme = [];         // laufende Chart.js-Diagramme (für destroy beim Neuzeichnen)
 
 const AUSWERTUNG_MONATE = [
   "Januar", "Februar", "März", "April", "Mai", "Juni",
@@ -213,6 +214,117 @@ function auswertungHeatmapKarteBauen(heatmap) {
   return karte;
 }
 
+// Diagramme (Schritt 34, Chart.js als lokale Datei).
+// Alte Diagramme abbrechen, damit beim Neuzeichnen keine doppelten Zeichenflächen entstehen.
+function auswertungDiagrammeEntsorgen() {
+  auswertungDiagramme.forEach((diagramm) => {
+    try {
+      if (diagramm && typeof diagramm.destroy === "function") diagramm.destroy();
+    } catch (fehler) {
+      // egal
+    }
+  });
+  auswertungDiagramme = [];
+}
+
+// Werte für das Balkendiagramm: verkaufte Stück je Produkt im gewählten Zeitraum, größter Wert zuerst.
+// Produkte mit 0 Stück werden nicht angezeigt.
+function auswertungProduktBalken(produktAuswertung) {
+  if (!produktAuswertung || !produktAuswertung.werte) return [];
+  return produktAuswertung.werte
+    .filter((w) => w.stueck > 0)
+    .slice()
+    .sort((a, b) => (b.stueck !== a.stueck ? b.stueck - a.stueck : a.name.localeCompare(b.name, "de")))
+    .map((w) => ({ name: w.name, stueck: w.stueck }));
+}
+
+// Eine Diagramm-Karte mit Zeichenfläche. diagrammText: Wenn gesetzt, erscheint statt des Diagramms ein Hinweis.
+function auswertungDiagrammKarteBauen(titel, canvasId, hinweis, diagrammText) {
+  const karte = elementBauen("section", "karte diagramm-karte");
+  karte.appendChild(elementBauen("h2", "", titel));
+  if (typeof Chart === "undefined") {
+    karte.appendChild(elementBauen("p", "hinweis",
+      "Die Diagramme konnten nicht geladen werden. Bitte lade die App neu."));
+    return karte;
+  }
+  if (diagrammText) {
+    karte.appendChild(elementBauen("p", "hinweis", diagrammText));
+    return karte;
+  }
+  karte.appendChild(elementBauen("p", "klein", hinweis));
+  const box = elementBauen("div", "diagramm-box");
+  const canvas = elementBauen("canvas", "diagramm-canvas");
+  canvas.id = canvasId;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", titel);
+  box.appendChild(canvas);
+  karte.appendChild(box);
+  return karte;
+}
+
+// Baut die beiden Diagramm-Karten: Liniendiagramm (Umsatz und Rohgewinn) und Balkendiagramm (Stück je Produkt).
+function auswertungDiagrammeKartenBauen(verlauf, produktAuswertung, vorhanden, zeitraumName) {
+  const balken = auswertungProduktBalken(produktAuswertung);
+  return [
+    auswertungDiagrammKarteBauen("Umsatz und Rohgewinn – letzte 12 Wochen", "diagramm-verlauf",
+      "Umsatz und Rohgewinn je Kalenderwoche in den letzten 12 Wochen bis heute. Der Verkauf wird gleichmäßig auf die Tage verteilt.",
+      verlauf.gesamt > 0 ? "" : "In den letzten 12 Wochen gibt es noch keine Verkäufe."),
+    auswertungDiagrammKarteBauen("Verkaufte Stück je Produkt", "diagramm-produkte",
+      "Verkaufte Stück je Produkt im Zeitraum " + zeitraumName + ". Produkte mit 0 Stück werden nicht angezeigt.",
+      (!vorhanden || balken.length === 0) ? "Für diesen Zeitraum wurden keine Produkte verkauft." : "")
+  ];
+}
+
+// Zeichnet beide Diagramme mit Chart.js. Die Zeichenflächen müssen schon im Dokument stehen.
+function auswertungDiagrammeZeichnen(verlauf, balken) {
+  auswertungDiagrammeEntsorgen();
+  if (typeof Chart === "undefined") return;
+  try {
+    const linienCanvas = document.getElementById("diagramm-verlauf");
+    if (linienCanvas) {
+      auswertungDiagramme.push(new Chart(linienCanvas, {
+        type: "line",
+        data: {
+          labels: verlauf.labels,
+          datasets: [
+            { label: "Umsatz", data: verlauf.umsatz, borderColor: "#b3261e",
+              backgroundColor: "rgba(179, 38, 30, 0.12)", tension: 0.25 },
+            { label: "Rohgewinn", data: verlauf.rohgewinn, borderColor: "#1f6f3f",
+              backgroundColor: "rgba(31, 111, 63, 0.12)", tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } },
+          scales: { y: { beginAtZero: true, ticks: { callback: (wert) => euroText(wert) } } }
+        }
+      }));
+    }
+    const balkenCanvas = document.getElementById("diagramm-produkte");
+    if (balkenCanvas) {
+      auswertungDiagramme.push(new Chart(balkenCanvas, {
+        type: "bar",
+        data: {
+          labels: balken.map((b) => b.name),
+          datasets: [{ label: "Verkaufte Stück", data: balken.map((b) => b.stueck),
+            backgroundColor: "#5a97d0", borderRadius: 4 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      }));
+    }
+  } catch (fehler) {
+    document.querySelectorAll(".diagramm-box").forEach((box) => {
+      box.textContent = "Das Diagramm konnte nicht gezeichnet werden: " + fehler.message;
+    });
+  }
+}
+
 // Karte "Verkaufstempo und Reichweite" für alle belegten Fächer (Schritt 29, Spezifikation 9.4).
 // tempoTag ist der Stichtag der letzten 28 Tage (heute oder Ende des gewählten Zeitraums).
 function auswertungReichweiteKarteBauen(fachListe, tempoTag) {
@@ -411,11 +523,13 @@ async function auswertungZeigen(platz, meineNr) {
   const fachTempos = fachReichweiten(zeilen, produkte, faecher, tempoTag, 28);
   const saison = saisonAnalyse(zeilen, produkte, heute);
   const heatmap = heatmapErmitteln(zeilen, heute, auswertungHeatmapArt, 12);
+  const verlauf = umsatzVerlaufErmitteln(zeilen, heute, "woche", 12);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
   const einheit = auswertungArt === "woche" ? "Woche" : auswertungArt === "monat" ? "Monat" : "Jahr";
 
   const meldungen = warnungenErmitteln(faecher, produkte, heute);
+  auswertungDiagrammeEntsorgen();
   platz.textContent = "";
 
   // ----- Karte: Zeitraum und Kennzahlen -----
@@ -560,6 +674,12 @@ async function auswertungZeigen(platz, meineNr) {
   // ----- Saison-Auswertung und Heatmap (Schritt 33) -----
   platz.appendChild(auswertungSaisonKarteBauen(saison));
   platz.appendChild(auswertungHeatmapKarteBauen(heatmap));
+
+  // ----- Diagramme mit Chart.js (Schritt 34) -----
+  const balken = auswertungProduktBalken(produktAuswertung);
+  auswertungDiagrammeKartenBauen(verlauf, produktAuswertung, kennzahlen.vorhanden,
+    auswertungZeitraumName(auswertungArt, zeitraum.von, zeitraum.bis)).forEach((karte) => platz.appendChild(karte));
+  auswertungDiagrammeZeichnen(verlauf, balken);
 
   // ----- Warnungen (Mindestbestand und MHD) -----
   platz.appendChild(warnungsKarteBauen("Warnungen: Mindestbestand und MHD", meldungen, ""));

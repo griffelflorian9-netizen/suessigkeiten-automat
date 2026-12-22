@@ -1200,6 +1200,45 @@ function heatmapErmitteln(zeilen, heuteIso, art, anzahl) {
   };
 }
 
+// Verlauf für das Liniendiagramm (Schritt 34): Umsatz und Rohgewinn je Kalenderwoche oder Kalendermonat.
+// art "woche": letzte "anzahl" Wochen (Standard 12), Montag bis Sonntag.
+// art "monat": letzte "anzahl" Monate (Standard 12).
+// Der Verkauf wird wie bei den Auswertungen gleichmäßig auf die Tage verteilt.
+// Ergebnis: { art, labels, umsatz: [...], rohgewinn: [...], gesamt }
+function umsatzVerlaufErmitteln(zeilen, heuteIso, art, anzahl) {
+  const artWahl = art === "monat" ? "monat" : "woche";
+  const anzahlWert = (typeof anzahl === "number" && Number.isInteger(anzahl) && anzahl > 0) ? anzahl : 12;
+  const labels = [];
+  const umsatz = [];
+  const rohgewinn = [];
+  if (artWahl === "woche") {
+    const montagHeute = tagNummer(wochenGrenzen(heuteIso).von);
+    for (let i = anzahlWert - 1; i >= 0; i--) {
+      const von = tagNummerZuDatum(montagHeute - 7 * i);
+      const bis = tagNummerZuDatum(montagHeute - 7 * i + 6);
+      labels.push("KW " + isoKalenderwoche(von));
+      umsatz.push(umsatzImZeitraum(zeilen, von, bis));
+      rohgewinn.push(rohgewinnImZeitraum(zeilen, von, bis));
+    }
+  } else {
+    const jahrHeute = Number(heuteIso.slice(0, 4));
+    const monatHeute = Number(heuteIso.slice(5, 7));
+    for (let i = anzahlWert - 1; i >= 0; i--) {
+      const gesamt = jahrHeute * 12 + (monatHeute - 1) - i;
+      const jahr = Math.floor(gesamt / 12);
+      const monat = (gesamt % 12) + 1;
+      const von = jahr + "-" + String(monat).padStart(2, "0") + "-01";
+      const letzterTag = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+      const bis = jahr + "-" + String(monat).padStart(2, "0") + "-" + String(letzterTag).padStart(2, "0");
+      labels.push(HEATMAP_MONATE_KURZ[monat - 1] + " " + String(jahr).slice(-2));
+      umsatz.push(umsatzImZeitraum(zeilen, von, bis));
+      rohgewinn.push(rohgewinnImZeitraum(zeilen, von, bis));
+    }
+  }
+  const gesamt = aufCentRunden(umsatz.reduce((summe, wert) => summe + wert, 0));
+  return { art: artWahl, labels: labels, umsatz: umsatz, rohgewinn: rohgewinn, gesamt: gesamt };
+}
+
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
 
 // Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.
