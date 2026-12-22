@@ -1340,3 +1340,52 @@ textarea.eingabe {
   color: #b3261e;
   text-align: right;
 }
+
+/* ---------- Verkaufstempo und Reichweite (Schritt 29) ---------- */
+.reichweite-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reichweite-eintrag {
+  padding: 12px 14px;
+  background: #f6f1ea;
+  border: 1px solid #d9cfc2;
+  border-radius: 12px;
+}
+
+.reichweite-kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.reichweite-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.reichweite-bestand {
+  color: #6b5a48;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.reichweite-tempo {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.reichweite-ergebnis {
+  margin-top: 4px;
+  font-weight: 700;
+  color: #b3261e;
+  overflow-wrap: anywhere;
+}

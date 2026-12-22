@@ -60,6 +60,54 @@ function auswertungRangfolgeBauen(titel, liste, wertText) {
   return block;
 }
 
+// Karte "Verkaufstempo und Reichweite" für alle belegten Fächer (Schritt 29, Spezifikation 9.4).
+// tempoTag ist der Stichtag der letzten 28 Tage (heute oder Ende des gewählten Zeitraums).
+function auswertungReichweiteKarteBauen(fachListe, tempoTag) {
+  const karte = elementBauen("section", "karte");
+  karte.appendChild(elementBauen("h2", "", "Verkaufstempo und Reichweite"));
+  karte.appendChild(elementBauen("p", "klein",
+    "Verkaufstempo der letzten 28 Tage bis " + datumAnzeigen(tempoTag) + ", gleichmäßig auf die Tage verteilt. " +
+    "Reichweite = jetziger Bestand im Fach geteilt durch das Tempo pro Tag. " +
+    "Bei weniger als 28 Tagen mit Daten steht dabei „wenig Daten“."));
+
+  if (fachListe.length === 0) {
+    karte.appendChild(elementBauen("p", "hinweis",
+      "Kein Fach hat ein Produkt. Weise zuerst unter „Fächer“ Produkte zu."));
+    return karte;
+  }
+
+  const liste = elementBauen("ul", "reichweite-liste");
+  fachListe.forEach((f) => {
+    const eintrag = elementBauen("li", "reichweite-eintrag");
+    const kopf = elementBauen("div", "reichweite-kopf");
+    kopf.appendChild(elementBauen("span", "reichweite-name", "Fach " + f.fachNummer + " · " + f.produktName));
+    kopf.appendChild(elementBauen("span", "reichweite-bestand", "Bestand im Fach: " + f.bestand + " Stück"));
+    eintrag.appendChild(kopf);
+
+    if (!f.tempo.vorhanden) {
+      eintrag.appendChild(elementBauen("div", "reichweite-tempo", "Noch keine Verkaufsdaten in den letzten 28 Tagen."));
+      eintrag.appendChild(elementBauen("div", "reichweite-ergebnis", "Reichweite: nicht berechenbar (keine Verkaufsdaten)."));
+    } else {
+      let tempoText = "Tempo: " + stueckFeinText(f.tempo.proTag) + " pro Tag · " +
+        stueckFeinText(f.tempo.proMonat) + " pro Monat";
+      if (f.tempo.wenigDaten) {
+        tempoText += " · wenig Daten (erst " + f.tempo.vorhandeneTage +
+          (f.tempo.vorhandeneTage === 1 ? " Tag" : " Tage") + " mit Daten)";
+      }
+      eintrag.appendChild(elementBauen("div", "reichweite-tempo", tempoText));
+      if (f.reichweite === null) {
+        eintrag.appendChild(elementBauen("div", "reichweite-ergebnis", "Reichweite: nicht berechenbar (Verkaufstempo 0)."));
+      } else {
+        eintrag.appendChild(elementBauen("div", "reichweite-ergebnis",
+          "Bestand reicht noch ca. " + tageKurzText(f.reichweite) + "."));
+      }
+    }
+    liste.appendChild(eintrag);
+  });
+  karte.appendChild(liste);
+  return karte;
+}
+
 // Karten "Bestseller", "Ladenhüter" und "Marge pro Produkt" für den gewählten Zeitraum (Schritt 28).
 function auswertungProduktKartenBauen(produktAuswertung, vorhanden) {
   const karten = [];
@@ -202,6 +250,9 @@ async function auswertungZeigen(platz, meineNr) {
   const auswertung = auswertungBerechnen(zeilen, schwund, auswertungArt, zeitraum.von, zeitraum.bis);
   const kennzahlen = auswertung.kennzahlen;
   const produktAuswertung = produktauswertungImZeitraum(zeilen, produkte, faecher, zeitraum.von, zeitraum.bis);
+  // Stichtag für das Verkaufstempo: heute, wenn der Zeitraum heute enthält, sonst das Ende des Zeitraums.
+  const tempoTag = (heute >= zeitraum.von && heute <= zeitraum.bis) ? heute : zeitraum.bis;
+  const fachTempos = fachReichweiten(zeilen, produkte, faecher, tempoTag, 28);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
   const einheit = auswertungArt === "woche" ? "Woche" : auswertungArt === "monat" ? "Monat" : "Jahr";
@@ -341,6 +392,9 @@ async function auswertungZeigen(platz, meineNr) {
   auswertungProduktKartenBauen(produktAuswertung, kennzahlen.vorhanden).forEach((produktKarte) => {
     platz.appendChild(produktKarte);
   });
+
+  // ----- Verkaufstempo und Reichweite (Schritt 29) -----
+  platz.appendChild(auswertungReichweiteKarteBauen(fachTempos, tempoTag));
 
   // ----- Warnungen (Mindestbestand und MHD) -----
   platz.appendChild(warnungsKarteBauen("Warnungen: Mindestbestand und MHD", meldungen, ""));

@@ -642,10 +642,16 @@ function verkaufStueckImZeitraum(zeilen, produktId, vonTag, bisTag) {
   return zeilenWertImZeitraum(gefiltert, vonTag, bisTag, (z) => z.verkauf_berechnet);
 }
 
-// Verkaufstempo eines Produkts in Stück pro Tag aus den letzten "tage" Tagen (Standard 28),
-// tagesgenau verteilt. Gibt es weniger Tage mit Daten, werden die vorhandenen Tage geteilt.
-// Ohne Daten (keine Zeile mit Zeitraum im Fenster): null.
-function verkaufstempoProTag(zeilen, produktId, tagIso, tage) {
+// Verkaufstempo eines Produkts in den letzten "tage" Tagen (Standard 28), tagesgenau verteilt.
+// Ergebnis: {
+//   vorhanden: Gibt es überhaupt Daten im Zeitfenster?
+//   proTag: Stück pro Tag (oder null, wenn vorhanden false),
+//   proMonat: Stück pro Monat (proTag mal 30, oder null),
+//   vorhandeneTage: Tage vom frühesten Tag mit Daten bis zum Stichtag,
+//   wenigDaten: true, wenn weniger als "tage" Tage mit Daten vorliegen
+// }
+// Gibt es weniger Tage mit Daten, werden die vorhandenen Tage geteilt (alle vorhandenen Daten).
+function verkaufstempoErmitteln(zeilen, produktId, tagIso, tage) {
   const anzahl = tage || 28;
   const bisTag = tagNummer(tagIso);
   const vonIso = tagNummerZuDatum(bisTag - (anzahl - 1));
@@ -668,10 +674,65 @@ function verkaufstempoProTag(zeilen, produktId, tagIso, tage) {
       summe += (wert * treffer.length) / tageListe.length;
     }
   }
-  if (fruehester === null) return null;
+  if (fruehester === null) {
+    return { vorhanden: false, proTag: null, proMonat: null, vorhandeneTage: 0, wenigDaten: false };
+  }
   const vorhandeneTage = tageZwischen(fruehester, tagIso) + 1;
   const nenner = Math.max(1, Math.min(anzahl, vorhandeneTage));
-  return summe / nenner;
+  const proTag = summe / nenner;
+  return {
+    vorhanden: true,
+    proTag: proTag,
+    proMonat: proTag * 30,
+    vorhandeneTage: vorhandeneTage,
+    wenigDaten: vorhandeneTage < anzahl
+  };
+}
+
+// Verkaufstempo eines Produkts in Stück pro Tag (nur die Zahl). Ohne Daten: null.
+function verkaufstempoProTag(zeilen, produktId, tagIso, tage) {
+  const info = verkaufstempoErmitteln(zeilen, produktId, tagIso, tage);
+  return info.vorhanden ? info.proTag : null;
+}
+
+// Reichweite in Tagen = Bestand im Fach geteilt durch Verkaufstempo pro Tag.
+// Bei Tempo 0, fehlendem Tempo oder ungültigem Bestand: null (nicht berechenbar).
+function reichweiteTage(bestand, tempoProTag) {
+  if (typeof bestand !== "number" || !isFinite(bestand) || bestand < 0) return null;
+  if (typeof tempoProTag !== "number" || !isFinite(tempoProTag) || tempoProTag <= 0) return null;
+  return bestand / tempoProTag;
+}
+
+// Verkaufstempo und Reichweite für jedes belegte Fach, sortiert nach Fachnummer.
+// Produkte mit dem Namen "__TEST__" und unbekannte Produkte werden ignoriert.
+// Ergebnis: Liste mit { fachId, fachNummer, produktId, produktName, bestand, tempo, reichweite }.
+// "tempo" ist das Ergebnis von verkaufstempoErmitteln, "reichweite" das von reichweiteTage.
+function fachReichweiten(zeilen, produkte, faecher, tagIso, tage) {
+  const produktNachId = {};
+  (produkte || []).forEach((p) => {
+    if (p && p.name !== "__TEST__") produktNachId[p.id] = p;
+  });
+  const tempoNachProdukt = {};
+  const liste = [];
+  (faecher || []).slice().sort((a, b) => a.nummer - b.nummer).forEach((f) => {
+    if (!f || f.produkt_id === null || f.produkt_id === undefined) return;
+    const p = produktNachId[f.produkt_id];
+    if (!p) return;
+    if (!(p.id in tempoNachProdukt)) {
+      tempoNachProdukt[p.id] = verkaufstempoErmitteln(zeilen, p.id, tagIso, tage);
+    }
+    const tempo = tempoNachProdukt[p.id];
+    liste.push({
+      fachId: f.id,
+      fachNummer: f.nummer,
+      produktId: p.id,
+      produktName: p.name,
+      bestand: f.bestand_aktuell,
+      tempo: tempo,
+      reichweite: reichweiteTage(f.bestand_aktuell, tempo.proTag)
+    });
+  });
+  return liste;
 }
 
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------

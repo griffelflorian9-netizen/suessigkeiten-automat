@@ -52,6 +52,21 @@ function stueckText(zahl) {
   return stueckFormat.format(zahl) + " Stück";
 }
 
+// Stückzahl mit bis zu zwei Nachkommastellen, z. B. für das Verkaufstempo: 2.5 -> "2,5 Stück", 0.04 -> "0,04 Stück"
+const stueckFeinFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+
+function stueckFeinText(zahl) {
+  return stueckFeinFormat.format(zahl) + " Stück";
+}
+
+// Tage mit bis zu einer Nachkommastelle, z. B. 2.5 -> "2,5 Tage", 1 -> "1 Tag"
+const tageKurzFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+
+function tageKurzText(tage) {
+  const gerundet = Math.round(tage * 10) / 10;
+  return tageKurzFormat.format(tage) + (gerundet === 1 ? " Tag" : " Tage");
+}
+
 // Datum "2026-12-20" -> "20.12.2026" (Spezifikation: TT.MM.JJJJ)
 function datumAnzeigen(isoDatum) {
   if (!isoDatum) return "";

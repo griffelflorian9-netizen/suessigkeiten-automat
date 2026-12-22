@@ -625,5 +625,83 @@ const ANALYTICS_TESTS = [
     const gMonat = monat.rangfolgeStueck.find((w) => w.name === "Gummibärchen");
     gleich([gMonat.stueck, gMonat.umsatz, gMonat.wareneinsatz, gMonat.rohgewinn, gMonat.marge], [21, 21, 10.5, 10.5, 50]);
     gleich(monat.rangfolgeStueck[0].name, "Gummibärchen");
+  } },
+
+  // ----- Verkaufstempo und Reichweite (Schritt 29) -----
+  { name: "Verkaufstempo 28 Tage: 28 Stück in 28 Tagen (25.11.–22.12.) → 1 Stück pro Tag, 30 Stück pro Monat, 28 Tage mit Daten, kein 'wenig Daten'", lauf() {
+    const zeilen = [{ produkt_id: 11, verkauf_berechnet: 28, umsatz_berechnet: 28, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-11-24", zeitraum_bis: "2026-12-22" }];
+    const t = verkaufstempoErmitteln(zeilen, 11, "2026-12-22", 28);
+    gleich(t.vorhanden, true);
+    gleich(t.proTag, 1);
+    gleich(t.proMonat, 30);
+    gleich(t.vorhandeneTage, 28);
+    gleich(t.wenigDaten, false);
+  } },
+  { name: "Verkaufstempo mit wenig Daten: 14 Stück in 7 Tagen (16.–22.12.) → 2 pro Tag, 60 pro Monat, 7 Tage mit Daten, wenigDaten true", lauf() {
+    const zeilen = [{ produkt_id: 11, verkauf_berechnet: 14, umsatz_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-15", zeitraum_bis: "2026-12-22" }];
+    const t = verkaufstempoErmitteln(zeilen, 11, "2026-12-22", 28);
+    gleich(t.vorhanden, true);
+    gleich(t.proTag, 2);
+    gleich(t.proMonat, 60);
+    gleich(t.vorhandeneTage, 7);
+    gleich(t.wenigDaten, true);
+    gleich(verkaufstempoProTag(zeilen, 11, "2026-12-22", 28), 2);
+  } },
+  { name: "Verkaufstempo ohne Daten (leer oder älter als 28 Tage): vorhanden false, proTag und proMonat null, wenigDaten false", lauf() {
+    const alt = [{ produkt_id: 11, verkauf_berechnet: 500, zeitraum_von: "2026-10-01", zeitraum_bis: "2026-11-01" }];
+    const t = verkaufstempoErmitteln(alt, 11, "2026-12-22", 28);
+    gleich(t, { vorhanden: false, proTag: null, proMonat: null, vorhandeneTage: 0, wenigDaten: false });
+    gleich(verkaufstempoProTag(alt, 11, "2026-12-22", 28), null);
+  } },
+  { name: "Verkaufstempo 0: Besuch mit 0 Verkäufen im Zeitraum → vorhanden true, proTag 0, 2 Tage mit Daten, wenigDaten true", lauf() {
+    const zeilen = [{ produkt_id: 11, verkauf_berechnet: 0, umsatz_berechnet: 0, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }];
+    const t = verkaufstempoErmitteln(zeilen, 11, "2026-12-22", 28);
+    gleich(t.vorhanden, true);
+    gleich(t.proTag, 0);
+    gleich(t.proMonat, 0);
+    gleich(t.vorhandeneTage, 2);
+    gleich(t.wenigDaten, true);
+  } },
+  { name: "Reichweite: Bestand 10 bei Tempo 2 = 5 Tage; Bestand 5 bei Tempo 0,5 = 10 Tage; Bestand 0 = 0 Tage; Tempo 0 oder null → nicht berechenbar (null)", lauf() {
+    gleich(reichweiteTage(10, 2), 5);
+    gleich(reichweiteTage(5, 0.5), 10);
+    gleich(reichweiteTage(0, 2), 0);
+    gleich(reichweiteTage(10, 0), null);
+    gleich(reichweiteTage(10, null), null);
+    gleich(reichweiteTage(-1, 2), null);
+  } },
+  { name: "Fach-Reichweiten: sortiert nach Fachnummer, nur belegte Fächer mit bekanntem Produkt; gleiches Produkt in zwei Fächern hat dasselbe Tempo, verschiedene Bestände; Tempo 0 → Reichweite null", lauf() {
+    const produkte = [{ id: 1, name: "Gummibärchen" }, { id: 2, name: "Lakritz" }, { id: 3, name: "Schokolade" }, { id: 99, name: "__TEST__" }];
+    const faecher = [
+      { id: 11, nummer: 2, produkt_id: 2, bestand_aktuell: 10 },
+      { id: 12, nummer: 1, produkt_id: 1, bestand_aktuell: 5 },
+      { id: 13, nummer: 3, produkt_id: null, bestand_aktuell: 0 },
+      { id: 14, nummer: 4, produkt_id: 99, bestand_aktuell: 3 },
+      { id: 15, nummer: 5, produkt_id: 3, bestand_aktuell: 8 },
+      { id: 16, nummer: 6, produkt_id: 1, bestand_aktuell: 10 }
+    ];
+    const zeilen = [
+      { produkt_id: 1, verkauf_berechnet: 28, umsatz_berechnet: 28, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-11-24", zeitraum_bis: "2026-12-22" },
+      { produkt_id: 2, verkauf_berechnet: 14, umsatz_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-15", zeitraum_bis: "2026-12-22" },
+      { produkt_id: 3, verkauf_berechnet: 0, umsatz_berechnet: 0, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }
+    ];
+    const liste = fachReichweiten(zeilen, produkte, faecher, "2026-12-22", 28);
+    gleich(liste.map((f) => f.fachNummer), [1, 2, 5, 6]);
+    gleich(liste[0].produktName, "Gummibärchen");
+    gleich(liste[0].bestand, 5);
+    gleich(liste[0].tempo.proTag, 1);
+    gleich(liste[0].tempo.wenigDaten, false);
+    gleich(liste[0].reichweite, 5);
+    gleich(liste[1].produktName, "Lakritz");
+    gleich(liste[1].tempo.proTag, 2);
+    gleich(liste[1].tempo.wenigDaten, true);
+    gleich(liste[1].reichweite, 5);
+    gleich(liste[2].produktName, "Schokolade");
+    gleich(liste[2].tempo.vorhanden, true);
+    gleich(liste[2].tempo.proTag, 0);
+    gleich(liste[2].reichweite, null);
+    gleich(liste[3].produktName, "Gummibärchen");
+    gleich(liste[3].bestand, 10);
+    gleich(liste[3].reichweite, 10);
   } }
 ];
