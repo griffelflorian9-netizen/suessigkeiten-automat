@@ -44,6 +44,107 @@ function auswertungNeuZeichnen() {
   auswertungZeigen(document.getElementById("inhalt"), meineNr);
 }
 
+// Eine Rangfolge (Bestseller) als nummerierte Liste mit Name und Wert.
+function auswertungRangfolgeBauen(titel, liste, wertText) {
+  const block = elementBauen("div", "auswertung-vergleich");
+  block.appendChild(elementBauen("h3", "auswertung-vergleich-titel", titel));
+  const ol = elementBauen("ol", "rangliste");
+  liste.forEach((w, index) => {
+    const eintrag = elementBauen("li", "rang-eintrag");
+    eintrag.appendChild(elementBauen("span", "rang-nr", String(index + 1)));
+    eintrag.appendChild(elementBauen("span", "rang-name", w.name));
+    eintrag.appendChild(elementBauen("span", "rang-wert", wertText(w)));
+    ol.appendChild(eintrag);
+  });
+  block.appendChild(ol);
+  return block;
+}
+
+// Karten "Bestseller", "Ladenhüter" und "Marge pro Produkt" für den gewählten Zeitraum (Schritt 28).
+function auswertungProduktKartenBauen(produktAuswertung, vorhanden) {
+  const karten = [];
+  const keineDaten = !vorhanden || produktAuswertung.werte.length === 0;
+  const hinweis = vorhanden
+    ? "Noch keine Produkte angelegt."
+    : "Für diesen Zeitraum gibt es keine abgeschlossenen Besuche.";
+
+  // ----- Bestseller: drei getrennte Rangfolgen -----
+  const bestseller = elementBauen("section", "karte");
+  bestseller.appendChild(elementBauen("h2", "", "Bestseller"));
+  if (keineDaten) {
+    bestseller.appendChild(elementBauen("p", "hinweis", hinweis));
+  } else {
+    bestseller.appendChild(elementBauen("p", "klein",
+      "Drei Rangfolgen für diesen Zeitraum. Oben steht der jeweils beste Wert."));
+    bestseller.appendChild(auswertungRangfolgeBauen("Nach Stückzahl", produktAuswertung.rangfolgeStueck, (w) => stueckText(w.stueck)));
+    bestseller.appendChild(auswertungRangfolgeBauen("Nach Umsatz", produktAuswertung.rangfolgeUmsatz, (w) => euroText(w.umsatz)));
+    bestseller.appendChild(auswertungRangfolgeBauen("Nach Rohgewinn", produktAuswertung.rangfolgeRohgewinn, (w) => euroText(w.rohgewinn)));
+  }
+  karten.push(bestseller);
+
+  // ----- Ladenhüter -----
+  const ladenhueterKarte = elementBauen("section", "karte");
+  ladenhueterKarte.appendChild(elementBauen("h2", "", "Ladenhüter"));
+  if (keineDaten) {
+    ladenhueterKarte.appendChild(elementBauen("p", "hinweis", hinweis));
+  } else if (produktAuswertung.ladenhueter.length === 0) {
+    ladenhueterKarte.appendChild(elementBauen("p", "", "✅ Keine Ladenhüter gefunden."));
+    ladenhueterKarte.appendChild(elementBauen("p", "klein",
+      "Durchschnittsverkauf aller Produkte: " + stueckText(produktAuswertung.durchschnittStueck) + "."));
+  } else {
+    ladenhueterKarte.appendChild(elementBauen("p", "klein",
+      "Als Ladenhüter gelten Produkte ganz unten in der Rangfolge (unterste 20 Prozent) oder mit einem " +
+      "Verkauf unter der Hälfte des Durchschnitts. Durchschnittsverkauf: " +
+      stueckText(produktAuswertung.durchschnittStueck) + "."));
+    const liste = elementBauen("ul", "ladenhueter-liste");
+    produktAuswertung.ladenhueter.forEach((w) => {
+      const eintrag = elementBauen("li", "ladenhueter-eintrag");
+      eintrag.appendChild(elementBauen("div", "ladenhueter-name", "„" + w.name + "“"));
+      eintrag.appendChild(elementBauen("div", "klein",
+        stueckText(w.stueck) + " verkauft · " + euroText(w.umsatz) + " Umsatz · " +
+        euroText(w.rohgewinn) + " Rohgewinn · Marge " + (w.marge === null ? "n. v." : prozentText(w.marge))));
+      let grund;
+      if (w.unten && w.unterDurchschnitt) {
+        grund = "Ganz unten in der Rangfolge und weniger als die Hälfte des Durchschnitts.";
+      } else if (w.unten) {
+        grund = "Ganz unten in der Rangfolge (unterste 20 Prozent).";
+      } else {
+        grund = "Verkauf unter der Hälfte des Durchschnitts.";
+      }
+      eintrag.appendChild(elementBauen("div", "ladenhueter-grund", grund));
+      liste.appendChild(eintrag);
+    });
+    ladenhueterKarte.appendChild(liste);
+  }
+  karten.push(ladenhueterKarte);
+
+  // ----- Marge pro Produkt -----
+  const margeKarte = elementBauen("section", "karte");
+  margeKarte.appendChild(elementBauen("h2", "", "Marge pro Produkt"));
+  if (keineDaten) {
+    margeKarte.appendChild(elementBauen("p", "hinweis", hinweis));
+  } else {
+    margeKarte.appendChild(elementBauen("p", "klein",
+      "Marge = Rohgewinn geteilt durch Umsatz. Sortiert nach Umsatz. Bei Umsatz 0 ist keine Marge berechenbar (n. v.)."));
+    const liste = elementBauen("ul", "auswertung-liste");
+    produktAuswertung.rangfolgeUmsatz.forEach((w) => {
+      const eintrag = elementBauen("li", "marge-eintrag");
+      const kopf = elementBauen("div", "marge-kopf");
+      kopf.appendChild(elementBauen("span", "marge-name", w.name));
+      kopf.appendChild(elementBauen("span", "marge-wert", w.marge === null ? "n. v." : prozentText(w.marge)));
+      eintrag.appendChild(kopf);
+      eintrag.appendChild(elementBauen("div", "klein",
+        "Umsatz " + euroText(w.umsatz) + " · Wareneinsatz " + euroText(w.wareneinsatz) +
+        " · Rohgewinn " + euroText(w.rohgewinn) + " · " + stueckText(w.stueck) + " verkauft"));
+      liste.appendChild(eintrag);
+    });
+    margeKarte.appendChild(liste);
+  }
+  karten.push(margeKarte);
+
+  return karten;
+}
+
 async function auswertungZeigen(platz, meineNr) {
   let faecher;
   let produkte;
@@ -100,6 +201,7 @@ async function auswertungZeigen(platz, meineNr) {
   const zeitraum = zeitraumGrenzen(auswertungArt, bezug);
   const auswertung = auswertungBerechnen(zeilen, schwund, auswertungArt, zeitraum.von, zeitraum.bis);
   const kennzahlen = auswertung.kennzahlen;
+  const produktAuswertung = produktauswertungImZeitraum(zeilen, produkte, faecher, zeitraum.von, zeitraum.bis);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
   const einheit = auswertungArt === "woche" ? "Woche" : auswertungArt === "monat" ? "Monat" : "Jahr";
@@ -234,6 +336,11 @@ async function auswertungZeigen(platz, meineNr) {
     vergleichKarte.appendChild(abschnitt);
   });
   platz.appendChild(vergleichKarte);
+
+  // ----- Bestseller, Ladenhüter und Marge pro Produkt (Schritt 28) -----
+  auswertungProduktKartenBauen(produktAuswertung, kennzahlen.vorhanden).forEach((produktKarte) => {
+    platz.appendChild(produktKarte);
+  });
 
   // ----- Warnungen (Mindestbestand und MHD) -----
   platz.appendChild(warnungsKarteBauen("Warnungen: Mindestbestand und MHD", meldungen, ""));

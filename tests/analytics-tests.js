@@ -518,5 +518,112 @@ const ANALYTICS_TESTS = [
     gleich(j.vorperiode.zeitraum, { von: "2025-01-01", bis: "2025-12-31" });
     gleich(j.vorjahr.zeitraum, { von: "2025-01-01", bis: "2025-12-31" });
     gleich(j.vorperiode.umsatz.vorhanden, false);
+  } },
+
+  // ----- Produktanalyse: Bestseller, Ladenhüter, Marge (Schritt 28) -----
+  { name: "Produktwerte: Gummibärchen 14 Stück (14 €, 7 € Wareneinsatz, 7 € Rohgewinn, 50 %), Lakritz 4 Stück, Schokolade 3 Stück; Kaugummi im Fach mit 0 Stück (Marge n. v.); Altprodukt und __TEST__ fehlen", lauf() {
+    const produkte = [
+      { id: 1, name: "Gummibärchen" }, { id: 2, name: "Lakritz" }, { id: 3, name: "Schokolade" },
+      { id: 4, name: "Altprodukt", aktiv: false }, { id: 5, name: "Kaugummi" }, { id: 99, name: "__TEST__" }
+    ];
+    const faecher = [{ produkt_id: 1 }, { produkt_id: 2 }, { produkt_id: 3 }, { produkt_id: 5 }];
+    const zeilen = [
+      { produkt_id: 1, umsatz_berechnet: 14, verkauf_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { produkt_id: 2, umsatz_berechnet: 4, verkauf_berechnet: 4, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { produkt_id: 3, umsatz_berechnet: 3, verkauf_berechnet: 3, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" }
+    ];
+    const werte = produktWerteImZeitraum(zeilen, produkte, faecher, "2026-12-21", "2026-12-27");
+    gleich(werte.map((w) => w.produktId), [1, 2, 3, 5]);
+    const g = werte.find((w) => w.produktId === 1);
+    gleich(g.name, "Gummibärchen");
+    gleich(g.stueck, 14);
+    gleich(g.umsatz, 14);
+    gleich(g.wareneinsatz, 7);
+    gleich(g.rohgewinn, 7);
+    gleich(g.marge, 50);
+    const l = werte.find((w) => w.produktId === 2);
+    gleich([l.stueck, l.umsatz, l.wareneinsatz, l.rohgewinn, l.marge], [4, 4, 2, 2, 50]);
+    const s = werte.find((w) => w.produktId === 3);
+    gleich([s.stueck, s.umsatz, s.wareneinsatz, s.rohgewinn, s.marge], [3, 3, 1.5, 1.5, 50]);
+    const k = werte.find((w) => w.produktId === 5);
+    gleich([k.stueck, k.umsatz, k.wareneinsatz, k.rohgewinn, k.marge, k.vorhanden], [0, 0, 0, 0, null, false]);
+  } },
+  { name: "Produktwerte tagesgenau: 14 Stück über 8 Tage (19.–27.12.), davon 7 Tage in der Woche → 12,25 Stück und 12,25 € Umsatz, Wareneinsatz 6,13 €, Rohgewinn 6,12 €, Marge 49,96 %", lauf() {
+    const zeilen = [{ produkt_id: 11, umsatz_berechnet: 14, verkauf_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-19", zeitraum_bis: "2026-12-27" }];
+    const werte = produktWerteImZeitraum(zeilen, [{ id: 11, name: "Test" }], [], "2026-12-21", "2026-12-27");
+    gleich(werte.length, 1);
+    gleich(werte[0].stueck, 12.25);
+    gleich(werte[0].umsatz, 12.25);
+    gleich(werte[0].wareneinsatz, 6.13);
+    gleich(werte[0].rohgewinn, 6.12);
+    gleich(Math.round(werte[0].marge * 100) / 100, 49.96);
+  } },
+  { name: "Produktwert ohne Einkaufspreis: Wareneinsatz 0, Rohgewinn = Umsatz, Marge 100 %", lauf() {
+    const zeilen = [{ produkt_id: 11, umsatz_berechnet: 5, verkauf_berechnet: 5, einkaufspreis_zum_besuch: null, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }];
+    const werte = produktWerteImZeitraum(zeilen, [{ id: 11, name: "Test" }], [], "2026-12-21", "2026-12-21");
+    gleich([werte[0].stueck, werte[0].umsatz, werte[0].wareneinsatz, werte[0].rohgewinn, werte[0].marge], [5, 5, 0, 5, 100]);
+  } },
+  { name: "Rangfolge: nach Stückzahl, Umsatz und Rohgewinn absteigend; bei Gleichstand entscheidet der Name", lauf() {
+    const werte = [
+      { produktId: 1, name: "B", stueck: 5, umsatz: 10, rohgewinn: 4 },
+      { produktId: 2, name: "A", stueck: 5, umsatz: 12, rohgewinn: 4 },
+      { produktId: 3, name: "C", stueck: 2, umsatz: 8, rohgewinn: 5 }
+    ];
+    gleich(rangfolgeSortieren(werte, "stueck").map((w) => w.name), ["A", "B", "C"]);
+    gleich(rangfolgeSortieren(werte, "umsatz").map((w) => w.name), ["A", "B", "C"]);
+    gleich(rangfolgeSortieren(werte, "rohgewinn").map((w) => w.name), ["C", "A", "B"]);
+    gleich(werte.map((w) => w.name), ["B", "A", "C"]);   // Original bleibt unverändert
+  } },
+  { name: "Ladenhüter: 4 Produkte (14, 4, 3, 0 Stück), Durchschnitt 5,25 → nur Kaugummi mit 0 Stück (unter 50 % des Durchschnitts); unterste 20 % greift bei 4 Produkten nicht", lauf() {
+    const werte = ["Gummibärchen", "Lakritz", "Schokolade", "Kaugummi"].map((name, i) => ({ name: name, stueck: [14, 4, 3, 0][i] }));
+    const lh = ladenhueterErmitteln(werte);
+    gleich(lh.length, 1);
+    gleich(lh[0].name, "Kaugummi");
+    gleich(lh[0].stueck, 0);
+    gleich(lh[0].unten, false);
+    gleich(lh[0].unterDurchschnitt, true);
+  } },
+  { name: "Ladenhüter: 5 Produkte mit je 10 Stück → das letzte in der Rangfolge (Name E) zählt, weil es in den untersten 20 Prozent liegt", lauf() {
+    const werte = ["A", "B", "C", "D", "E"].map((name) => ({ name: name, stueck: 10 }));
+    const lh = ladenhueterErmitteln(werte);
+    gleich(lh.length, 1);
+    gleich(lh[0].name, "E");
+    gleich(lh[0].unten, true);
+    gleich(lh[0].unterDurchschnitt, false);
+  } },
+  { name: "Ladenhüter: 10 Produkte → die letzten beiden in der Rangfolge (2 von 10 = 20 Prozent); bei 2 Produkten (10 und 9 Stück) keiner, (10 und 2 Stück) das mit 2 Stück", lauf() {
+    const zehn = [];
+    for (let i = 1; i <= 10; i++) zehn.push({ name: "P" + i, stueck: 20 - i });
+    const lhZehn = ladenhueterErmitteln(zehn);
+    gleich(lhZehn.map((w) => w.name), ["P10", "P9"]);
+    gleich(lhZehn.map((w) => w.unten), [true, true]);
+    gleich(ladenhueterErmitteln([{ name: "A", stueck: 10 }, { name: "B", stueck: 9 }]).length, 0);
+    const zwei = ladenhueterErmitteln([{ name: "A", stueck: 10 }, { name: "B", stueck: 2 }]);
+    gleich(zwei.length, 1);
+    gleich(zwei[0].name, "B");
+    gleich(zwei[0].unterDurchschnitt, true);
+    gleich(zwei[0].unten, false);
+  } },
+  { name: "Produktauswertung Woche und Monat: Rangfolgen nach Stückzahl, Umsatz, Rohgewinn; Ladenhüter Kaugummi; Durchschnitt 5,25 Stück; im Monat zählt der frühere Besuch mit (Gummibärchen 21 Stück)", lauf() {
+    const produkte = [
+      { id: 1, name: "Gummibärchen" }, { id: 2, name: "Lakritz" }, { id: 3, name: "Schokolade" }, { id: 5, name: "Kaugummi" }
+    ];
+    const faecher = [{ produkt_id: 1 }, { produkt_id: 2 }, { produkt_id: 3 }, { produkt_id: 5 }];
+    const zeilen = [
+      { produkt_id: 1, umsatz_berechnet: 14, verkauf_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { produkt_id: 1, umsatz_berechnet: 7, verkauf_berechnet: 7, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-13", zeitraum_bis: "2026-12-20" },
+      { produkt_id: 2, umsatz_berechnet: 4, verkauf_berechnet: 4, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { produkt_id: 3, umsatz_berechnet: 3, verkauf_berechnet: 3, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" }
+    ];
+    const woche = produktauswertungImZeitraum(zeilen, produkte, faecher, "2026-12-21", "2026-12-27");
+    gleich(woche.rangfolgeStueck.map((w) => w.name), ["Gummibärchen", "Lakritz", "Schokolade", "Kaugummi"]);
+    gleich(woche.rangfolgeUmsatz.map((w) => w.umsatz), [14, 4, 3, 0]);
+    gleich(woche.rangfolgeRohgewinn.map((w) => w.rohgewinn), [7, 2, 1.5, 0]);
+    gleich(woche.durchschnittStueck, 5.25);
+    gleich(woche.ladenhueter.map((w) => w.name), ["Kaugummi"]);
+    const monat = produktauswertungImZeitraum(zeilen, produkte, faecher, "2026-12-01", "2026-12-31");
+    const gMonat = monat.rangfolgeStueck.find((w) => w.name === "Gummibärchen");
+    gleich([gMonat.stueck, gMonat.umsatz, gMonat.wareneinsatz, gMonat.rohgewinn, gMonat.marge], [21, 21, 10.5, 10.5, 50]);
+    gleich(monat.rangfolgeStueck[0].name, "Gummibärchen");
   } }
 ];

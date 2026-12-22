@@ -319,13 +319,16 @@ function umsatzImZeitraum(zeilen, vonTag, bisTag) {
   return aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => zeile.umsatz_berechnet));
 }
 
+// Wareneinsatz-Wert einer einzelnen Besuchszeile in Euro (0, wenn Verkaufsmenge oder Einkaufspreis fehlt).
+function wareneinsatzWertVonZeile(zeile) {
+  if (typeof zeile.verkauf_berechnet !== "number" || typeof zeile.einkaufspreis_zum_besuch !== "number") return 0;
+  return wareneinsatzBerechnen(zeile.verkauf_berechnet, zeile.einkaufspreis_zum_besuch);
+}
+
 // Wareneinsatz (in Euro, auf Cent gerundet) aller Besuchszeilen in einem Zeitraum.
 // Fehlt der Einkaufspreis einer Zeile, zählt ihr Wareneinsatz als 0.
 function wareneinsatzImZeitraum(zeilen, vonTag, bisTag) {
-  return aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => {
-    if (typeof zeile.verkauf_berechnet !== "number" || typeof zeile.einkaufspreis_zum_besuch !== "number") return 0;
-    return wareneinsatzBerechnen(zeile.verkauf_berechnet, zeile.einkaufspreis_zum_besuch);
-  }));
+  return aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, wareneinsatzWertVonZeile));
 }
 
 // Rohgewinn (Umsatz minus Wareneinsatz, in Euro) aller Besuchszeilen in einem Zeitraum.
@@ -540,6 +543,94 @@ function auswertungBerechnen(zeilen, schwund, art, vonTag, bisTag) {
     kennzahlen: kennzahlen,
     vorperiode: vergleichsBlock(vorperiodenGrenzen(art, vonTag, bisTag)),
     vorjahr: vergleichsBlock(vorjahresGrenzen(vonTag, bisTag))
+  };
+}
+
+// ---------- Produktanalyse: Bestseller, Ladenhüter, Marge pro Produkt (Spezifikation 9.4) ----------
+
+const LADENHUETER_ANTEIL = 0.2;            // unterste 20 Prozent der Rangfolge: Ladenhüter
+const LADENHUETER_VERKAUF_ANTEIL = 0.5;    // Verkauf unter 50 Prozent des Durchschnitts: Ladenhüter
+
+// Kennzahlen je Produkt in einem Zeitraum (Umsatz, Wareneinsatz, Rohgewinn, Marge), tagesgenau verteilt.
+// Aufgenommen werden Produkte, die in einem Fach stecken oder im Zeitraum Besuchsdaten haben.
+// Produkte mit dem Namen "__TEST__" werden ignoriert.
+// Ergebnis: Liste mit { produktId, name, stueck, umsatz, wareneinsatz, rohgewinn, marge, vorhanden }.
+function produktWerteImZeitraum(zeilen, produkte, faecher, vonTag, bisTag) {
+  const imFach = {};
+  (faecher || []).forEach((f) => {
+    if (f && f.produkt_id !== null && f.produkt_id !== undefined) imFach[f.produkt_id] = true;
+  });
+  const werte = [];
+  (produkte || []).forEach((p) => {
+    if (!p || p.name === "__TEST__") return;
+    const gefiltert = (zeilen || []).filter((z) => z && z.produkt_id === p.id);
+    const vorhanden = datenImZeitraum(gefiltert, vonTag, bisTag);
+    if (!imFach[p.id] && !vorhanden) return;
+    const stueck = zeilenWertImZeitraum(gefiltert, vonTag, bisTag, (z) => z.verkauf_berechnet);
+    const umsatz = umsatzImZeitraum(gefiltert, vonTag, bisTag);
+    const wareneinsatz = wareneinsatzImZeitraum(gefiltert, vonTag, bisTag);
+    const rohgewinn = rohgewinnBerechnen(umsatz, wareneinsatz);
+    werte.push({
+      produktId: p.id,
+      name: p.name,
+      stueck: stueck,
+      umsatz: umsatz,
+      wareneinsatz: wareneinsatz,
+      rohgewinn: rohgewinn,
+      marge: margeProzent(umsatz, wareneinsatz),
+      vorhanden: vorhanden
+    });
+  });
+  return werte;
+}
+
+// Sortiert Produktwerte nach einem Feld absteigend (größter Wert zuerst).
+// Bei Gleichstand entscheidet der Name.
+function rangfolgeSortieren(produktWerte, feld) {
+  return (produktWerte || []).slice().sort((a, b) => {
+    if (a[feld] !== b[feld]) return b[feld] - a[feld];
+    return a.name.localeCompare(b.name, "de");
+  });
+}
+
+// Ladenhüter (Spezifikation 9.4): Produkte ganz unten in der Stückzahl-Rangfolge (unterste 20 Prozent)
+// oder mit einem Verkauf unter 50 Prozent des Durchschnitts aller Produkte.
+// "Unterste 20 Prozent" heißt: Rangplatz unter den letzten 20 Prozent der Liste
+// (bei 5 Produkten der letzte, bei 10 Produkten die letzten beiden, bei weniger als 5 kein Produkt).
+// Ergebnis: Liste der Ladenhüter (schlechtester Verkauf zuerst) mit den Feldern der Produktwerte
+// und zwei Zusätzen: unten (in den untersten 20 Prozent) und unterDurchschnitt (unter 50 Prozent des Durchschnitts).
+function ladenhueterErmitteln(produktWerte) {
+  const liste = (produktWerte || []).slice();
+  const anzahl = liste.length;
+  if (anzahl === 0) return [];
+  const durchschnitt = liste.reduce((summe, w) => summe + w.stueck, 0) / anzahl;
+  const nachStueck = rangfolgeSortieren(liste, "stueck");
+  const untenAb = Math.ceil(anzahl * (1 - LADENHUETER_ANTEIL));
+  const ergebnis = [];
+  nachStueck.forEach((w, index) => {
+    const unten = index >= untenAb;
+    const unterDurchschnitt = durchschnitt > 0 && w.stueck < LADENHUETER_VERKAUF_ANTEIL * durchschnitt;
+    if (unten || unterDurchschnitt) {
+      ergebnis.push(Object.assign({}, w, { unten: unten, unterDurchschnitt: unterDurchschnitt }));
+    }
+  });
+  return ergebnis.sort((a, b) => (a.stueck !== b.stueck ? a.stueck - b.stueck : a.name.localeCompare(b.name, "de")));
+}
+
+// Gesamte Produktauswertung eines Zeitraums: Werte je Produkt, drei Rangfolgen und Ladenhüter.
+// Ergebnis: { werte, durchschnittStueck, rangfolgeStueck, rangfolgeUmsatz, rangfolgeRohgewinn, ladenhueter }
+function produktauswertungImZeitraum(zeilen, produkte, faecher, vonTag, bisTag) {
+  const werte = produktWerteImZeitraum(zeilen, produkte, faecher, vonTag, bisTag);
+  const durchschnittStueck = werte.length === 0
+    ? 0
+    : werte.reduce((summe, w) => summe + w.stueck, 0) / werte.length;
+  return {
+    werte: werte,
+    durchschnittStueck: durchschnittStueck,
+    rangfolgeStueck: rangfolgeSortieren(werte, "stueck"),
+    rangfolgeUmsatz: rangfolgeSortieren(werte, "umsatz"),
+    rangfolgeRohgewinn: rangfolgeSortieren(werte, "rohgewinn"),
+    ladenhueter: ladenhueterErmitteln(werte)
   };
 }
 

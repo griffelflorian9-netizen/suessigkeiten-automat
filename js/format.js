@@ -45,6 +45,13 @@ function prozentpunkteText(zahl) {
   return prozentFormat.format(zahl) + " Prozentpunkte";
 }
 
+// Stückzahl mit bis zu einer Nachkommastelle, z. B. 14 -> "14 Stück", 12.25 -> "12,3 Stück"
+const stueckFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+
+function stueckText(zahl) {
+  return stueckFormat.format(zahl) + " Stück";
+}
+
 // Datum "2026-12-20" -> "20.12.2026" (Spezifikation: TT.MM.JJJJ)
 function datumAnzeigen(isoDatum) {
   if (!isoDatum) return "";
