@@ -213,8 +213,10 @@ function empfehlungTageText(tage) {
 //   3 Kassendifferenz außerhalb der Toleranz
 //   4 Produkt seit 3 Wochen unter Durchschnitt (Ladenhüter-Tendenz)
 //   5 Backup überfällig
+//   6 Austausch-Empfehlung aus der Fachanalyse (Spezifikation 9.5)
 // Eingabe "d": { heute, faecher, produkte, zeilen (Besuchszeilen abgeschlossener Besuche),
-//   letzteKasse: { differenz, erwartet } oder null, toleranzProzent, toleranzEuro,
+//   belegungen (Fachbelegungen, freiwillig), letzteKasse: { differenz, erwartet } oder null,
+//   toleranzProzent, toleranzEuro,
 //   backup: { faellig, hatteBackup, tageSeit, besucheSeit, tageGrenze, besucheGrenze } }
 function empfehlungenErmitteln(d) {
   const heute = d.heute;
@@ -335,6 +337,15 @@ function empfehlungenErmitteln(d) {
       "Backup überfällig: " + teile.join(" ") + " Erstelle jetzt ein Backup unter „Mehr“ → „Einstellungen“.",
       "#einstellungen"));
   }
+
+  // ----- Priorität 6: Austausch-Empfehlung aus der Fachanalyse (Spezifikation 9.5) -----
+  const analyse = fachanalyseErmitteln(zeilen, faecher, produkte, d.belegungen || [], heute);
+  analyse.austausch.forEach((f) => {
+    alle.push(empfehlungBauen(6, analyse.durchschnittProWoche - f.rohgewinnProWoche, "austausch",
+      "„" + f.produktName + "“ in Fach " + f.fachNummer + " bringt nur " + pruefEuro(f.rohgewinnProWoche) +
+      " Gewinn pro Woche, ein Austausch könnte sich lohnen. Die Saison (z. B. Schokolade im Sommer) kann eine Rolle spielen; " +
+      "die Empfehlung ist nur ein Anhaltspunkt.", "#faecher"));
+  });
 
   alle.sort((a, b) => {
     if (a.prioritaet !== b.prioritaet) return a.prioritaet - b.prioritaet;

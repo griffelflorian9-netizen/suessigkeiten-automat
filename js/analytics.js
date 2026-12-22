@@ -918,6 +918,98 @@ function auffuellvorschlaege(zeilen, produkte, faecher, tagIso, tageBisBesuch, s
   return liste;
 }
 
+// ---------- Fach- und Platzanalyse (Spezifikation 9.5) ----------
+
+const AUSTAUSCH_MINDESTTAGE = 56;      // mindestens 8 Wochen Daten für dieses Produkt im Fach
+const AUSTAUSCH_ANTEIL = 0.5;          // Rohgewinn pro Woche unter 50 % des Durchschnitts
+const AUSTAUSCH_UNTEN_ANTEIL = 0.2;    // Rang unter den untersten 20 % (2 von 10 Fächern)
+
+// Gehört ein Tag zu einer Fachbelegung? von_datum zählt mit, bis_datum nicht
+// (bis_datum ist der Tag, ab dem schon das neue Produkt gilt).
+function tagInBelegung(tag, belegung) {
+  return tag >= belegung.von_datum && (!belegung.bis_datum || tag < belegung.bis_datum);
+}
+
+// Rohgewinn einer Besuchszeile: Umsatz minus Wareneinsatz.
+function zeilenRohgewinn(zeile) {
+  const umsatz = typeof zeile.umsatz_berechnet === "number" && isFinite(zeile.umsatz_berechnet) ? zeile.umsatz_berechnet : 0;
+  return umsatz - wareneinsatzWertVonZeile(zeile);
+}
+
+// Fach- und Platzanalyse (Spezifikation 9.5): Rohgewinn pro Woche je belegtem Fach, gewichtet über die
+// Belegungs-Historie. Für jede Besuchszeile eines Produkts in einem Fach zählt nur der Anteil der Tage,
+// an denen dieses Produkt laut Fachbelegungen in diesem Fach war. Gibt es keine Belegungseinträge für
+// dieses Produkt in diesem Fach, zählt die ganze Zeile (ältere Daten ohne Historie).
+// Bezugszeitraum: vom ersten Tag mit Daten bis heute. Wochen = Tage / 7 (mindestens 1 Tag).
+// "genugDaten": mindestens 56 Tage (8 Wochen) zwischen erstem Tag mit Daten und heute.
+// Rang: 1 = bester Rohgewinn pro Woche unter allen Fächern mit Daten. "unterste": unterste 20 %
+// (bei 10 Fächern die letzten 2).
+// "austausch": genugDaten, Durchschnitt > 0, Rohgewinn pro Woche unter 50 % des Durchschnitts und unterste.
+// Ergebnis: { faecher: [...], durchschnittProWoche, anzahlMitWert, austausch: [...] } (austausch: schlechtester zuerst)
+function fachanalyseErmitteln(zeilen, faecher, produkte, belegungen, heuteIso) {
+  const produktNachId = {};
+  (produkte || []).forEach((p) => { if (p && p.name !== "__TEST__") produktNachId[p.id] = p; });
+  const alleBelegungen = belegungen || [];
+  const liste = [];
+  (faecher || []).slice().sort((a, b) => a.nummer - b.nummer).forEach((f) => {
+    if (!f || f.produkt_id === null || f.produkt_id === undefined) return;
+    const p = produktNachId[f.produkt_id];
+    if (!p) return;
+    const eigeneBelegungen = alleBelegungen.filter((b) => b && b.fach_id === f.id && b.produkt_id === p.id && b.von_datum);
+    let summe = 0;
+    let fruehester = null;
+    (zeilen || []).forEach((z) => {
+      if (!z || z.fach_id !== f.id || z.produkt_id !== p.id || !z.zeitraum_von || !z.zeitraum_bis) return;
+      let tage;
+      try {
+        tage = tageDesZeitraums(z.zeitraum_von, z.zeitraum_bis);
+      } catch (fehler) {
+        return;
+      }
+      let gueltigeTage = tage;
+      if (eigeneBelegungen.length > 0) {
+        gueltigeTage = tage.filter((tag) => eigeneBelegungen.some((b) => tagInBelegung(tag, b)));
+      }
+      if (gueltigeTage.length === 0) return;
+      if (fruehester === null || gueltigeTage[0] < fruehester) fruehester = gueltigeTage[0];
+      summe += zeilenRohgewinn(z) * (gueltigeTage.length / tage.length);
+    });
+    let rohgewinnProWoche = null;
+    let datentage = null;
+    let wochen = null;
+    if (fruehester !== null) {
+      datentage = tageZwischen(fruehester, heuteIso);
+      wochen = Math.max(datentage, 1) / 7;
+      rohgewinnProWoche = aufCentRunden(summe / wochen);
+    }
+    liste.push({
+      fachId: f.id, fachNummer: f.nummer, produktId: p.id, produktName: p.name,
+      rohgewinnProWoche: rohgewinnProWoche, datentage: datentage, wochen: wochen,
+      genugDaten: datentage !== null && datentage >= AUSTAUSCH_MINDESTTAGE,
+      rang: null, unterste: false, austausch: false
+    });
+  });
+
+  const mitWert = liste.filter((e) => e.rohgewinnProWoche !== null);
+  const durchschnitt = mitWert.length === 0
+    ? 0
+    : mitWert.reduce((summe, e) => summe + e.rohgewinnProWoche, 0) / mitWert.length;
+  const sortiert = mitWert.slice().sort((a, b) => (a.rohgewinnProWoche !== b.rohgewinnProWoche
+    ? b.rohgewinnProWoche - a.rohgewinnProWoche
+    : a.fachNummer - b.fachNummer));
+  const untersteAnzahl = mitWert.length === 0 ? 0 : Math.max(1, Math.ceil(mitWert.length * AUSTAUSCH_UNTEN_ANTEIL));
+  sortiert.forEach((e, index) => {
+    e.rang = index + 1;
+    e.unterste = index >= mitWert.length - untersteAnzahl;
+    e.austausch = e.genugDaten && durchschnitt > 0 &&
+      e.rohgewinnProWoche < AUSTAUSCH_ANTEIL * durchschnitt && e.unterste;
+  });
+  const austausch = liste.filter((e) => e.austausch).sort((a, b) => (a.rohgewinnProWoche !== b.rohgewinnProWoche
+    ? a.rohgewinnProWoche - b.rohgewinnProWoche
+    : a.fachNummer - b.fachNummer));
+  return { faecher: liste, durchschnittProWoche: durchschnitt, anzahlMitWert: mitWert.length, austausch: austausch };
+}
+
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
 
 // Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.

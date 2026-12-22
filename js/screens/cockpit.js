@@ -30,6 +30,7 @@ async function cockpitZeigen(platz, meineNr) {
   let produkte;
   let besuche;
   let zeilen;
+  let belegungen;
   let toleranzProzent;
   let toleranzEuro;
   let letztesBackupDatum;
@@ -40,6 +41,7 @@ async function cockpitZeigen(platz, meineNr) {
     produkte = await db.produkte.toArray();
     besuche = await db.besuche.toArray();
     zeilen = await db.besuchszeilen.toArray();
+    belegungen = await db.fachbelegungen.toArray();
     toleranzProzent = await einstellungLesen("kassentoleranz_prozent");
     toleranzEuro = await einstellungLesen("kassentoleranz_euro");
     letztesBackupDatum = await einstellungLesen("letztes_backup_datum");
@@ -96,6 +98,7 @@ async function cockpitZeigen(platz, meineNr) {
     faecher: faecher,
     produkte: produkte,
     zeilen: zeilenAbgeschlossen,
+    belegungen: belegungen,
     letzteKasse: letzte,
     toleranzProzent: toleranzProzent,
     toleranzEuro: toleranzEuro,

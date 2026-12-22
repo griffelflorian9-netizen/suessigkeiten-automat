@@ -936,5 +936,107 @@ const ANALYTICS_TESTS = [
     gleich(voll[0].bedarf, 42);
     gleich(voll[0].auffuellmenge, 0);
     gleich(voll[0].fachZuKlein, false);
+  } },
+  { name: "Fachanalyse: 10 Fächer mit 30…1 € Rohgewinn pro Woche; Durchschnitt 22,30 €; Austausch nur für die untersten 2 (8 und 1 €)", lauf() {
+    const werte = [30, 30, 30, 30, 30, 30, 24, 10, 8, 1];
+    const produkte = werte.map((w, i) => ({ id: 100 + i, name: "P" + (i + 1) }));
+    const faecher = werte.map((w, i) => ({ id: 200 + i, nummer: i + 1, produkt_id: 100 + i, kapazitaet: 10, bestand_aktuell: 5 }));
+    const belegungen = werte.map((w, i) => ({ fach_id: 200 + i, produkt_id: 100 + i, von_datum: "2026-10-01", bis_datum: null }));
+    const zeilen = werte.map((w, i) => {
+      const verkauf = w * 8;
+      return { fach_id: 200 + i, produkt_id: 100 + i, verkauf_berechnet: verkauf, umsatz_berechnet: verkauf * 1.5,
+        einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-10-26", zeitraum_bis: "2026-12-22" };
+    });
+    const a = fachanalyseErmitteln(zeilen, faecher, produkte, belegungen, "2026-12-22");
+    gleich(a.anzahlMitWert, 10);
+    gleich(Math.round(a.durchschnittProWoche * 100) / 100, 22.3);
+    gleich(a.austausch.map((e) => e.fachNummer), [10, 9]);
+    gleich(a.austausch.map((e) => e.rohgewinnProWoche), [1, 8]);
+    const f8 = a.faecher[7];
+    const f9 = a.faecher[8];
+    const f10 = a.faecher[9];
+    gleich(f10.rang, 10); gleich(f10.unterste, true); gleich(f10.genugDaten, true); gleich(f10.datentage, 56); gleich(f10.wochen, 8);
+    gleich(f9.rang, 9); gleich(f9.unterste, true); gleich(f9.austausch, true);
+    gleich(f8.rang, 8); gleich(f8.unterste, false); gleich(f8.rohgewinnProWoche, 10); gleich(f8.austausch, false);
+    gleich(a.faecher[0].rohgewinnProWoche, 30); gleich(a.faecher[0].rang, 1); gleich(a.faecher[0].austausch, false);
+  } },
+  { name: "Fachanalyse: Gewichtung über Belegungshistorie (nur gültige Tage zählen); Fach ohne Daten bleibt null; ohne Belegungen zählt die ganze Zeile", lauf() {
+    const produkte = [{ id: 1, name: "Gummibärchen" }, { id: 2, name: "Lakritz" }];
+    const faecher = [
+      { id: 11, nummer: 2, produkt_id: 2, kapazitaet: 10, bestand_aktuell: 5 },
+      { id: 12, nummer: 1, produkt_id: 1, kapazitaet: 10, bestand_aktuell: 5 }
+    ];
+    const belegungen = [
+      { fach_id: 12, produkt_id: 1, von_datum: "2026-06-01", bis_datum: "2026-10-01" },
+      { fach_id: 12, produkt_id: 1, von_datum: "2026-11-01", bis_datum: null },
+      { fach_id: 12, produkt_id: 2, von_datum: "2026-10-01", bis_datum: "2026-11-01" }
+    ];
+    const zeile = (fachId, produktId, von, bis) => ({ fach_id: fachId, produkt_id: produktId, verkauf_berechnet: 40, umsatz_berechnet: 60, einkaufspreis_zum_besuch: 0.5, zeitraum_von: von, zeitraum_bis: bis });
+    const zeilen = [
+      zeile(12, 1, "2026-09-29", "2026-10-03"),
+      zeile(12, 1, "2026-10-30", "2026-11-03"),
+      zeile(12, 1, "2026-11-03", "2026-12-22"),
+      zeile(11, 1, "2026-11-03", "2026-12-22")
+    ];
+    const a = fachanalyseErmitteln(zeilen, faecher, produkte, belegungen, "2026-12-22");
+    gleich(a.faecher.length, 2);
+    gleich(a.faecher[0].fachNummer, 1);
+    gleich(a.faecher[0].datentage, 83);
+    gleich(Math.round(a.faecher[0].rohgewinnProWoche * 100) / 100, 6.75);
+    gleich(a.faecher[0].genugDaten, true);
+    gleich(a.faecher[0].rang, 1);
+    gleich(a.faecher[0].austausch, false);
+    gleich(a.faecher[1].fachNummer, 2);
+    gleich(a.faecher[1].rohgewinnProWoche, null);
+    gleich(a.faecher[1].datentage, null);
+    gleich(a.faecher[1].genugDaten, false);
+    gleich(a.faecher[1].rang, null);
+    gleich(a.faecher[1].unterste, false);
+    gleich(a.anzahlMitWert, 1);
+    const ohne = fachanalyseErmitteln(zeilen, faecher, produkte, [], "2026-12-22");
+    gleich(Math.round(ohne.faecher[0].rohgewinnProWoche * 100) / 100, 10.12);
+  } },
+  { name: "Fachanalyse: 8 Wochen nur bei mindestens 56 Tagen; genau 50 % des Durchschnitts ist kein Austausch", lauf() {
+    const produkte = [{ id: 1, name: "Gummibärchen" }, { id: 2, name: "Lakritz" }];
+    const faecher = [
+      { id: 11, nummer: 1, produkt_id: 1, kapazitaet: 10, bestand_aktuell: 5 },
+      { id: 12, nummer: 2, produkt_id: 2, kapazitaet: 10, bestand_aktuell: 5 }
+    ];
+    const zeile = (produktId, verkauf, von, bis) => ({
+      fach_id: produktId === 1 ? 11 : 12, produkt_id: produktId,
+      verkauf_berechnet: verkauf, umsatz_berechnet: verkauf * 1.5, einkaufspreis_zum_besuch: 0.5,
+      zeitraum_von: von, zeitraum_bis: bis
+    });
+    const zeilen = [
+      zeile(1, 300, "2026-10-11", "2026-11-20"),
+      zeile(2, 100, "2026-10-11", "2026-11-20")
+    ];
+    let a = fachanalyseErmitteln(zeilen, faecher, produkte, [], "2026-12-21");
+    gleich(a.faecher[0].rohgewinnProWoche, 30);
+    gleich(a.faecher[1].rohgewinnProWoche, 10);
+    gleich(a.faecher[1].datentage, 70);
+    gleich(a.faecher[1].genugDaten, true);
+    gleich(a.faecher[1].unterste, true);
+    gleich(a.faecher[1].austausch, false);
+    zeilen[1].verkauf_berechnet = 99;
+    zeilen[1].umsatz_berechnet = 99 * 1.5;
+    a = fachanalyseErmitteln(zeilen, faecher, produkte, [], "2026-12-21");
+    gleich(a.faecher[1].rohgewinnProWoche, 9.9);
+    gleich(Math.round(a.durchschnittProWoche * 100) / 100, 19.95);
+    gleich(a.faecher[1].austausch, true);
+    gleich(a.austausch.map((e) => e.produktName), ["Lakritz"]);
+    // 8 Wochen nur bei mindestens 56 Tagen: 56 Tage reichen, 55 Tage nicht.
+    const genau = fachanalyseErmitteln(
+      [zeile(1, 240, "2026-10-25", "2026-11-20"), zeile(2, 80, "2026-10-25", "2026-11-20")],
+      faecher, produkte, [], "2026-12-21");
+    gleich(genau.faecher[1].datentage, 56);
+    gleich(genau.faecher[1].genugDaten, true);
+    const kurz = fachanalyseErmitteln(
+      [zeile(1, 240, "2026-10-26", "2026-11-20"), zeile(2, 80, "2026-10-26", "2026-11-20")],
+      faecher, produkte, [], "2026-12-21");
+    gleich(kurz.faecher[1].datentage, 55);
+    gleich(kurz.faecher[1].genugDaten, false);
+    gleich(kurz.faecher[1].austausch, false);
+    gleich(kurz.austausch, []);
   } }
 ];

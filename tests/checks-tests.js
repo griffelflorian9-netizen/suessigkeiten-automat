@@ -353,5 +353,32 @@ const CHECKS_TESTS = [
     const e = empfehlungenErmitteln(d);
     gleich(e.length, 2);
     gleich(e[0].text.includes("Fach 1") && e[1].text.includes("Fach 2"), true);
+  } },
+  { name: "Empfehlungen Priorität 6: Austausch-Empfehlung nach 8 Wochen; genau 50 % des Durchschnitts nicht", lauf() {
+    const d = empfehlungsBasis();
+    d.heute = "2026-12-21";
+    d.produkte[0].mindestbestand = 0;
+    d.produkte.push({ id: 12, name: "Lakritz", mindestbestand: 0, mhd_grob: null, aktiv: true });
+    d.faecher[0].id = 1;
+    d.faecher.push({ id: 2, nummer: 2, produkt_id: 12, bestand_aktuell: 5, kapazitaet: 10 });
+    const zeile = (produktId, verkauf) => ({ fach_id: produktId === 11 ? 1 : 2, produkt_id: produktId,
+      verkauf_berechnet: verkauf, umsatz_berechnet: verkauf * 1.5, einkaufspreis_zum_besuch: 0.5,
+      zeitraum_von: "2026-10-11", zeitraum_bis: "2026-11-20" });
+    d.zeilen = [zeile(11, 300), zeile(12, 100)];
+    d.belegungen = [
+      { fach_id: 1, produkt_id: 11, von_datum: "2026-10-01", bis_datum: null },
+      { fach_id: 2, produkt_id: 12, von_datum: "2026-10-01", bis_datum: null }
+    ];
+    let e = empfehlungenErmitteln(d);
+    gleich(e, []);   // 30 € und 10 € pro Woche: Durchschnitt 20 €, 10 € ist genau die Hälfte
+    d.zeilen[1].verkauf_berechnet = 99;
+    d.zeilen[1].umsatz_berechnet = 99 * 1.5;
+    e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].prioritaet, 6);
+    gleich(e[0].code, "austausch");
+    gleich(e[0].ziel, "#faecher");
+    gleich(e[0].text, "„Lakritz“ in Fach 2 bringt nur 9,90 € Gewinn pro Woche, ein Austausch könnte sich lohnen. Die Saison (z. B. Schokolade im Sommer) kann eine Rolle spielen; die Empfehlung ist nur ein Anhaltspunkt.");
+    gleich(Math.round(e[0].dringlichkeit * 100) / 100, 10.05);
   } }
 ];
