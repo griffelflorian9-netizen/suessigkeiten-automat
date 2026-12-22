@@ -703,5 +703,101 @@ const ANALYTICS_TESTS = [
     gleich(liste[3].produktName, "Gummibärchen");
     gleich(liste[3].bestand, 10);
     gleich(liste[3].reichweite, 10);
+  } },
+
+  // ----- ABC-Analyse (Schritt 30) -----
+  { name: "ABC-Grenzen: gültig sind [80, 95] und [70, 90]; ungültig (fehlend, falsche Reihenfolge, 0, 100, Kommazahl, Text) → [80, 95]", lauf() {
+    gleich(abcGrenzenPruefen([80, 95]), [80, 95]);
+    gleich(abcGrenzenPruefen([70, 90]), [70, 90]);
+    gleich(abcGrenzenPruefen(null), [80, 95]);
+    gleich(abcGrenzenPruefen([80]), [80, 95]);
+    gleich(abcGrenzenPruefen([80, 80]), [80, 95]);
+    gleich(abcGrenzenPruefen([95, 80]), [80, 95]);
+    gleich(abcGrenzenPruefen([0, 95]), [80, 95]);
+    gleich(abcGrenzenPruefen([80, 100]), [80, 95]);
+    gleich(abcGrenzenPruefen([80.5, 95]), [80, 95]);
+    gleich(abcGrenzenPruefen(["80", 95]), [80, 95]);
+  } },
+  { name: "ABC-Analyse Standard: Rohgewinn 50, 30, 15, 5 → kumuliert 50 %, 80 %, 95 %, 100 %; Klassen A, A, B, C (bis 80 und bis 95 gehören noch dazu)", lauf() {
+    const werte = [
+      { produktId: 1, name: "Gummibärchen", rohgewinn: 50 },
+      { produktId: 2, name: "Lakritz", rohgewinn: 30 },
+      { produktId: 3, name: "Schokolade", rohgewinn: 15 },
+      { produktId: 4, name: "Bonbon", rohgewinn: 5 }
+    ];
+    const a = abcAnalyse(werte, [80, 95]);
+    gleich(a.grenzeA, 80);
+    gleich(a.grenzeB, 95);
+    gleich(a.gesamtGewinn, 100);
+    gleich(a.produkte.map((p) => p.name), ["Gummibärchen", "Lakritz", "Schokolade", "Bonbon"]);
+    gleich(a.produkte.map((p) => p.anteil), [50, 80, 95, 100]);
+    gleich(a.produkte.map((p) => p.klasse), ["A", "A", "B", "C"]);
+  } },
+  { name: "ABC-Analyse mit eigenen Grenzen [60, 90]: 50 % A, 80 % B, 95 % C, 100 % C; ungültige Grenzen [90, 80] fallen auf 80/95 zurück", lauf() {
+    const werte = [50, 30, 15, 5].map((g, i) => ({ produktId: i + 1, name: "P" + (i + 1), rohgewinn: g }));
+    const a = abcAnalyse(werte, [60, 90]);
+    gleich(a.grenzeA, 60);
+    gleich(a.grenzeB, 90);
+    gleich(a.produkte.map((p) => p.klasse), ["A", "B", "C", "C"]);
+    const b = abcAnalyse(werte, [90, 80]);
+    gleich([b.grenzeA, b.grenzeB], [80, 95]);
+    gleich(b.produkte.map((p) => p.klasse), ["A", "A", "B", "C"]);
+  } },
+  { name: "ABC-Analyse: Sortierung nach Rohgewinn absteigend, bei Gleichstand nach Name; 20, 10, 10 → M, A, Z mit Anteilen 50 %, 75 %, 100 % und Klassen A, A, C", lauf() {
+    const werte = [
+      { produktId: 1, name: "Z", rohgewinn: 10 },
+      { produktId: 2, name: "M", rohgewinn: 20 },
+      { produktId: 3, name: "A", rohgewinn: 10 }
+    ];
+    const a = abcAnalyse(werte, [80, 95]);
+    gleich(a.gesamtGewinn, 40);
+    gleich(a.produkte.map((p) => p.name), ["M", "A", "Z"]);
+    gleich(a.produkte.map((p) => p.anteil), [50, 75, 100]);
+    gleich(a.produkte.map((p) => p.klasse), ["A", "A", "C"]);
+  } },
+  { name: "ABC-Analyse: Verlust und 0 zählen nicht zum Gesamtgewinn und sind immer C; nur Verluste → gesamtGewinn 0, alle C, Anteil 0", lauf() {
+    const werte = [
+      { produktId: 1, name: "Gut", rohgewinn: 80 },
+      { produktId: 2, name: "Mittel", rohgewinn: 20 },
+      { produktId: 3, name: "Null", rohgewinn: 0 },
+      { produktId: 4, name: "Verlust", rohgewinn: -10 }
+    ];
+    const a = abcAnalyse(werte, [80, 95]);
+    gleich(a.gesamtGewinn, 100);
+    gleich(a.produkte.map((p) => p.name), ["Gut", "Mittel", "Null", "Verlust"]);
+    gleich(a.produkte.map((p) => p.rohgewinn), [80, 20, 0, -10]);
+    gleich(a.produkte.map((p) => p.klasse), ["A", "C", "C", "C"]);
+    gleich(a.produkte.map((p) => p.anteil), [80, 100, 100, 100]);
+    const nurVerlust = abcAnalyse([
+      { produktId: 1, name: "A", rohgewinn: -5 }, { produktId: 2, name: "B", rohgewinn: 0 }
+    ], [80, 95]);
+    gleich(nurVerlust.gesamtGewinn, 0);
+    gleich(nurVerlust.produkte.map((p) => p.klasse), ["C", "C"]);
+    gleich(nurVerlust.produkte.map((p) => p.anteil), [0, 0]);
+  } },
+  { name: "ABC-Analyse leer: keine Produkte, Gesamtgewinn 0, Standardgrenzen", lauf() {
+    const a = abcAnalyse([], null);
+    gleich(a.grenzeA, 80);
+    gleich(a.grenzeB, 95);
+    gleich(a.gesamtGewinn, 0);
+    gleich(a.produkte, []);
+  } },
+  { name: "ABC-Analyse mit Produktwerten aus dem Zeitraum: 7,00 €, 2,00 €, 1,50 € Rohgewinn und 0 € → A (66,7 %), B (85,7 %), C (100 %), C (0 €)", lauf() {
+    const produkte = [{ id: 1, name: "Gummibärchen" }, { id: 2, name: "Lakritz" }, { id: 3, name: "Schokolade" }, { id: 5, name: "Kaugummi" }];
+    const faecher = [{ produkt_id: 1 }, { produkt_id: 2 }, { produkt_id: 3 }, { produkt_id: 5 }];
+    const zeilen = [
+      { produkt_id: 1, umsatz_berechnet: 14, verkauf_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { produkt_id: 2, umsatz_berechnet: 4, verkauf_berechnet: 4, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { produkt_id: 3, umsatz_berechnet: 3, verkauf_berechnet: 3, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" }
+    ];
+    const werte = produktWerteImZeitraum(zeilen, produkte, faecher, "2026-12-21", "2026-12-27");
+    const a = abcAnalyse(werte, [80, 95]);
+    gleich(a.gesamtGewinn, 10.5);
+    gleich(a.produkte.map((p) => p.name), ["Gummibärchen", "Lakritz", "Schokolade", "Kaugummi"]);
+    gleich(a.produkte.map((p) => p.klasse), ["A", "B", "C", "C"]);
+    gleich(Math.round(a.produkte[0].anteil * 100) / 100, 66.67);
+    gleich(Math.round(a.produkte[1].anteil * 100) / 100, 85.71);
+    gleich(a.produkte[2].anteil, 100);
+    gleich(a.produkte[3].anteil, 100);
   } }
 ];

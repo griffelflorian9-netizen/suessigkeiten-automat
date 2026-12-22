@@ -1389,3 +1389,57 @@ textarea.eingabe {
   color: #b3261e;
   overflow-wrap: anywhere;
 }
+
+/* ---------- ABC-Analyse (Schritt 30) ---------- */
+.abc-liste {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.abc-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #efe6da;
+}
+
+.abc-eintrag:last-child {
+  border-bottom: none;
+}
+
+.abc-mitte {
+  flex: 1;
+  min-width: 0;
+}
+
+.abc-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.abc-klasse {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+.abc-klasse.abc-a {
+  background: #2e7d32;
+}
+
+.abc-klasse.abc-b {
+  background: #b26a00;
+}
+
+.abc-klasse.abc-c {
+  background: #6b5a48;
+}

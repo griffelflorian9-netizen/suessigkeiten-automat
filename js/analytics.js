@@ -634,6 +634,63 @@ function produktauswertungImZeitraum(zeilen, produkte, faecher, vonTag, bisTag) 
   };
 }
 
+// ---------- ABC-Analyse (Spezifikation 9.4) ----------
+
+// Prüft die einstellbaren ABC-Grenzen [A bis Prozent, B bis Prozent].
+// Gültig sind zwei ganze Zahlen von 1 bis 99, wobei A kleiner als B ist.
+// Bei ungültigen Werten gelten die Standardwerte [80, 95].
+function abcGrenzenPruefen(grenzen) {
+  if (!Array.isArray(grenzen) || grenzen.length !== 2) return [80, 95];
+  const a = grenzen[0];
+  const b = grenzen[1];
+  if (typeof a !== "number" || typeof b !== "number" || !Number.isInteger(a) || !Number.isInteger(b) ||
+      a < 1 || b > 99 || a >= b) {
+    return [80, 95];
+  }
+  return [a, b];
+}
+
+// ABC-Analyse: Produkte nach Rohgewinn absteigend sortieren, kumulierten Anteil am Gesamtgewinn berechnen.
+// Als Gesamtgewinn zählen nur positive Rohgewinne. Produkte mit Rohgewinn 0 oder Verlust sind immer C.
+// A = kumulierter Anteil bis grenzeA Prozent, B = bis grenzeB Prozent, C = Rest.
+// Ergebnis: { grenzeA, grenzeB, gesamtGewinn, produkte }
+// produkte: Liste mit { produktId, name, rohgewinn, anteil, klasse } in Rangfolge (bester Rohgewinn zuerst).
+// "anteil" ist der kumulierte Anteil in Prozent bis einschließlich dieses Produkts (0, wenn gesamtGewinn 0 ist).
+function abcAnalyse(produktWerte, grenzen) {
+  const g = abcGrenzenPruefen(grenzen);
+  const grenzeA = g[0];
+  const grenzeB = g[1];
+  const wertVon = (w) => (typeof w.rohgewinn === "number" && isFinite(w.rohgewinn) ? w.rohgewinn : 0);
+  const liste = (produktWerte || []).slice().sort((a, b) => {
+    if (wertVon(a) !== wertVon(b)) return wertVon(b) - wertVon(a);
+    return a.name.localeCompare(b.name, "de");
+  });
+  let gesamtGewinn = 0;
+  liste.forEach((w) => { if (wertVon(w) > 0) gesamtGewinn += wertVon(w); });
+  gesamtGewinn = aufCentRunden(gesamtGewinn);
+
+  let kumuliert = 0;
+  const produkte = liste.map((w) => {
+    const rohgewinn = wertVon(w);
+    let klasse = "C";
+    if (gesamtGewinn > 0 && rohgewinn > 0) {
+      kumuliert += rohgewinn;
+      const anteilRoh = (kumuliert / gesamtGewinn) * 100;
+      if (anteilRoh <= grenzeA + 1e-9) klasse = "A";
+      else if (anteilRoh <= grenzeB + 1e-9) klasse = "B";
+    }
+    return {
+      produktId: w.produktId,
+      name: w.name,
+      rohgewinn: rohgewinn,
+      anteil: gesamtGewinn > 0 ? (kumuliert / gesamtGewinn) * 100 : 0,
+      klasse: klasse
+    };
+  });
+
+  return { grenzeA: grenzeA, grenzeB: grenzeB, gesamtGewinn: gesamtGewinn, produkte: produkte };
+}
+
 // ---------- Verkaufstempo und Reichweite (Spezifikation 9.4) ----------
 
 // Verkauftes Stück eines Produkts in einem Zeitraum (tagesgenau verteilt, nicht gerundet).
