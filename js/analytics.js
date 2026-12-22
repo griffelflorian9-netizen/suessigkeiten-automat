@@ -319,14 +319,19 @@ function umsatzImZeitraum(zeilen, vonTag, bisTag) {
   return aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => zeile.umsatz_berechnet));
 }
 
-// Rohgewinn (Umsatz minus Wareneinsatz, in Euro) aller Besuchszeilen in einem Zeitraum.
+// Wareneinsatz (in Euro, auf Cent gerundet) aller Besuchszeilen in einem Zeitraum.
 // Fehlt der Einkaufspreis einer Zeile, zählt ihr Wareneinsatz als 0.
-function rohgewinnImZeitraum(zeilen, vonTag, bisTag) {
-  const umsatz = umsatzImZeitraum(zeilen, vonTag, bisTag);
-  const wareneinsatz = aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => {
+function wareneinsatzImZeitraum(zeilen, vonTag, bisTag) {
+  return aufCentRunden(zeilenWertImZeitraum(zeilen, vonTag, bisTag, (zeile) => {
     if (typeof zeile.verkauf_berechnet !== "number" || typeof zeile.einkaufspreis_zum_besuch !== "number") return 0;
     return wareneinsatzBerechnen(zeile.verkauf_berechnet, zeile.einkaufspreis_zum_besuch);
   }));
+}
+
+// Rohgewinn (Umsatz minus Wareneinsatz, in Euro) aller Besuchszeilen in einem Zeitraum.
+function rohgewinnImZeitraum(zeilen, vonTag, bisTag) {
+  const umsatz = umsatzImZeitraum(zeilen, vonTag, bisTag);
+  const wareneinsatz = wareneinsatzImZeitraum(zeilen, vonTag, bisTag);
   return rohgewinnBerechnen(umsatz, wareneinsatz);
 }
 
@@ -359,6 +364,182 @@ function letzteKassendifferenz(besuche) {
     datum_zeit: b.datum_zeit,
     differenz: typeof b.kassendifferenz === "number" ? b.kassendifferenz : null,
     erwartet: typeof b.bargeld_erwartet === "number" ? b.bargeld_erwartet : null
+  };
+}
+
+// ---------- Auswertungen nach Woche, Monat, Jahr (Spezifikation 9.1–9.3) ----------
+
+// Grenzen des Jahres, in dem ein Tag liegt. Ergebnis: { von, bis } als "JJJJ-MM-TT".
+function jahresGrenzen(tagIso) {
+  const teile = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(tagIso));
+  if (!teile) throw new Error("Ungültiges Datum: " + tagIso);
+  tagNummer(tagIso);   // prüft, ob das Datum wirklich existiert
+  return { von: teile[1] + "-01-01", bis: teile[1] + "-12-31" };
+}
+
+// Grenzen der gewünschten Periode (Art "woche", "monat" oder "jahr"), in der ein Tag liegt.
+function zeitraumGrenzen(art, tagIso) {
+  if (art === "woche") return wochenGrenzen(tagIso);
+  if (art === "monat") return monatsGrenzen(tagIso);
+  if (art === "jahr") return jahresGrenzen(tagIso);
+  throw new Error("Unbekannte Periode: " + art);
+}
+
+// Grenzen der Vorperiode (vorige Woche, voriger Monat, voriges Jahr) zu einem vollen Zeitraum.
+// vonTag und bisTag müssen die Grenzen einer ganzen Woche, eines ganzen Monats oder eines ganzen Jahres sein.
+function vorperiodenGrenzen(art, vonTag, bisTag) {
+  if (art === "woche") {
+    return {
+      von: tagNummerZuDatum(tagNummer(vonTag) - 7),
+      bis: tagNummerZuDatum(tagNummer(bisTag) - 7)
+    };
+  }
+  if (art === "monat" || art === "jahr") {
+    const tagDavor = tagNummerZuDatum(tagNummer(vonTag) - 1);
+    return art === "monat" ? monatsGrenzen(tagDavor) : jahresGrenzen(tagDavor);
+  }
+  throw new Error("Unbekannte Periode: " + art);
+}
+
+// Grenzen der nächsten Periode (die Woche, der Monat oder das Jahr nach diesem Zeitraum).
+function nachperiodenGrenzen(art, vonTag, bisTag) {
+  const tagDanach = tagNummerZuDatum(tagNummer(bisTag) + 1);
+  return zeitraumGrenzen(art, tagDanach);
+}
+
+// Datum um ganze Jahre verschieben ("2028-02-29" minus 1 Jahr = "2027-02-28").
+function jahrVerschieben(tagIso, jahre) {
+  const teile = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(tagIso));
+  if (!teile) throw new Error("Ungültiges Datum: " + tagIso);
+  tagNummer(tagIso);
+  const neuesJahr = Number(teile[1]) + jahre;
+  const monat = Number(teile[2]);
+  const letzterTag = new Date(Date.UTC(neuesJahr, monat, 0)).getUTCDate();
+  const tag = Math.min(Number(teile[3]), letzterTag);
+  return String(neuesJahr).padStart(4, "0") + "-" + teile[2] + "-" + String(tag).padStart(2, "0");
+}
+
+// Grenzen desselben Zeitraums ein Jahr früher (für den Vergleich mit dem Vorjahr).
+function vorjahresGrenzen(vonTag, bisTag) {
+  return { von: jahrVerschieben(vonTag, -1), bis: jahrVerschieben(bisTag, -1) };
+}
+
+// Die Tage einer Besuchszeile, die in einem Zeitraum liegen. null, wenn die Zeile keinen gültigen
+// Zeitraum hat oder kein Tag in den Zeitraum fällt.
+function zeileImZeitraum(zeile, vonTag, bisTag) {
+  if (!zeile || !zeile.zeitraum_von || !zeile.zeitraum_bis) return null;
+  let tage;
+  try {
+    tage = tageDesZeitraums(zeile.zeitraum_von, zeile.zeitraum_bis);
+  } catch (fehler) {
+    return null;
+  }
+  const treffer = tage.filter((tag) => tag >= vonTag && tag <= bisTag);
+  return treffer.length > 0 ? { tage: tage, treffer: treffer } : null;
+}
+
+// Gibt es mindestens eine Besuchszeile mit einem Tag in diesem Zeitraum? (Für "n. v." beim Vergleich.)
+function datenImZeitraum(zeilen, vonTag, bisTag) {
+  return (zeilen || []).some((zeile) => zeileImZeitraum(zeile, vonTag, bisTag) !== null);
+}
+
+// Ist die Auswertung für diesen Zeitraum eine Schätzung? Ja, wenn ein Besuchszeitraum mit Tagen
+// in diesem Zeitraum länger als 1 Woche (mehr als 7 Tage) ist.
+function schaetzungImZeitraum(zeilen, vonTag, bisTag) {
+  return (zeilen || []).some((zeile) => {
+    const treffer = zeileImZeitraum(zeile, vonTag, bisTag);
+    return treffer !== null && treffer.tage.length > 7;
+  });
+}
+
+// Schwundkosten (in Euro, auf Cent gerundet) in einem Zeitraum.
+// schwund: Liste mit { datum, menge, einkaufspreis }. Einträge ohne gültiges Datum, Menge oder Preis
+// zählen als 0. Der Schwund wird an seinem Datum gebucht (nicht auf Tage verteilt).
+function schwundkostenImZeitraum(schwund, vonTag, bisTag) {
+  let summe = 0;
+  for (const s of schwund || []) {
+    if (!s || typeof s.datum !== "string" || s.datum < vonTag || s.datum > bisTag) continue;
+    if (typeof s.menge !== "number" || !Number.isInteger(s.menge) || s.menge <= 0) continue;
+    if (typeof s.einkaufspreis !== "number" || !isFinite(s.einkaufspreis) || s.einkaufspreis < 0) continue;
+    summe += schwundKostenBerechnen(s.menge, s.einkaufspreis);
+  }
+  return aufCentRunden(summe);
+}
+
+// Alle Kennzahlen eines Zeitraums (Spezifikation 9.1 und 9.2):
+//   umsatz, wareneinsatz, rohgewinn, marge (in Prozent oder null), schwundkosten (separat),
+//   gewinnNachSchwund (Rohgewinn minus Schwundkosten),
+//   vorhanden (gibt es Besuchsdaten in diesem Zeitraum?), schaetzung (siehe schaetzungImZeitraum).
+function kennzahlenImZeitraum(zeilen, schwund, vonTag, bisTag) {
+  const umsatz = umsatzImZeitraum(zeilen, vonTag, bisTag);
+  const wareneinsatz = wareneinsatzImZeitraum(zeilen, vonTag, bisTag);
+  const rohgewinn = rohgewinnBerechnen(umsatz, wareneinsatz);
+  const schwundkosten = schwundkostenImZeitraum(schwund, vonTag, bisTag);
+  return {
+    umsatz: umsatz,
+    wareneinsatz: wareneinsatz,
+    rohgewinn: rohgewinn,
+    marge: margeProzent(umsatz, wareneinsatz),
+    schwundkosten: schwundkosten,
+    gewinnNachSchwund: aufCentRunden(rohgewinn - schwundkosten),
+    vorhanden: datenImZeitraum(zeilen, vonTag, bisTag),
+    schaetzung: schaetzungImZeitraum(zeilen, vonTag, bisTag)
+  };
+}
+
+// Rundet eine Zahl auf eine bestimmte Anzahl Nachkommastellen (0,5 wird aufgerundet, auch bei negativen Zahlen).
+function aufStellenRunden(zahl, stellen) {
+  const faktor = Math.pow(10, stellen);
+  const vorzeichen = zahl < 0 ? -1 : 1;
+  const ergebnis = vorzeichen * Math.round((Math.abs(zahl) + 1e-9) * faktor) / faktor;
+  return ergebnis === 0 ? 0 : ergebnis;
+}
+
+// Vergleich zweier Werte (aktueller Wert gegen Vergleichswert):
+//   differenz = aktuell minus vorher (normal auf Cent gerundet, mit stellen = 1 auf Zehntel, z. B. für Marge in Prozentpunkten),
+//   prozent = Veränderung in Prozent (null, wenn vorher 0 ist),
+//   vorhanden = false bedeutet "n. v." (keine Daten), dann sind differenz und prozent null.
+function vergleichBerechnen(aktuell, vorher, vorhanden, stellen) {
+  if (!vorhanden) return { vorhanden: false, differenz: null, prozent: null };
+  const differenz = stellen === 1 ? aufStellenRunden(aktuell - vorher, 1) : aufCentRunden(aktuell - vorher);
+  let prozent = null;
+  if (Math.abs(vorher) > 1e-9) {
+    const roh = ((aktuell - vorher) / vorher) * 100;
+    prozent = Math.abs(roh) < 1e-9 ? 0 : roh;
+  }
+  return { vorhanden: true, differenz: differenz, prozent: prozent };
+}
+
+// Vollständige Auswertung eines Zeitraums mit Vergleich zur Vorperiode und zum Vorjahr (Spezifikation 9.3).
+// art ist "woche", "monat" oder "jahr"; vonTag und bisTag sind die Grenzen dieses Zeitraums.
+// Ergebnis: { art, zeitraum: {von,bis}, kennzahlen, vorperiode: {...}, vorjahr: {...} }
+// Jeder Vergleichsblock enthält zeitraum, kennzahlen und je Kennzahl einen Vergleich
+// (umsatz, wareneinsatz, rohgewinn, marge, gewinnNachSchwund).
+// Ein Vergleich ist "n. v.", wenn in diesem Zeitraum oder in der Vergleichsperiode keine Daten sind.
+function auswertungBerechnen(zeilen, schwund, art, vonTag, bisTag) {
+  const kennzahlen = kennzahlenImZeitraum(zeilen, schwund, vonTag, bisTag);
+
+  const vergleichsBlock = (grenzen) => {
+    const k = kennzahlenImZeitraum(zeilen, schwund, grenzen.von, grenzen.bis);
+    const vorhanden = kennzahlen.vorhanden && k.vorhanden;
+    const margeVergleichbar = vorhanden && kennzahlen.marge !== null && k.marge !== null;
+    return {
+      zeitraum: grenzen,
+      kennzahlen: k,
+      umsatz: vergleichBerechnen(kennzahlen.umsatz, k.umsatz, vorhanden),
+      wareneinsatz: vergleichBerechnen(kennzahlen.wareneinsatz, k.wareneinsatz, vorhanden),
+      rohgewinn: vergleichBerechnen(kennzahlen.rohgewinn, k.rohgewinn, vorhanden),
+      marge: vergleichBerechnen(kennzahlen.marge, k.marge, margeVergleichbar, 1),
+      gewinnNachSchwund: vergleichBerechnen(kennzahlen.gewinnNachSchwund, k.gewinnNachSchwund, vorhanden)
+    };
+  };
+
+  return {
+    art: art,
+    zeitraum: { von: vonTag, bis: bisTag },
+    kennzahlen: kennzahlen,
+    vorperiode: vergleichsBlock(vorperiodenGrenzen(art, vonTag, bisTag)),
+    vorjahr: vergleichsBlock(vorjahresGrenzen(vonTag, bisTag))
   };
 }
 

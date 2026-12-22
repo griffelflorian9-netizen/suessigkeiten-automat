@@ -375,5 +375,148 @@ const ANALYTICS_TESTS = [
     ];
     gleich(verkaufStueckImZeitraum(zeilen, 11, "2026-12-01", "2026-12-14"), 14);
     gleich(verkaufStueckImZeitraum(zeilen, 11, "2026-12-01", "2026-12-21"), 21);
+  } },
+
+  // ----- Auswertungen nach Woche, Monat, Jahr (Schritt 27) -----
+  { name: "Jahres-Grenzen: 2026 = 01.01. bis 31.12.; 2028 (Schaltjahr) = 01.01. bis 31.12.; Zeitraum-Grenzen für Woche, Monat, Jahr", lauf() {
+    gleich(jahresGrenzen("2026-12-21"), { von: "2026-01-01", bis: "2026-12-31" });
+    gleich(jahresGrenzen("2028-06-15"), { von: "2028-01-01", bis: "2028-12-31" });
+    gleich(zeitraumGrenzen("woche", "2026-12-23"), { von: "2026-12-21", bis: "2026-12-27" });
+    gleich(zeitraumGrenzen("monat", "2026-12-23"), { von: "2026-12-01", bis: "2026-12-31" });
+    gleich(zeitraumGrenzen("jahr", "2026-12-23"), { von: "2026-01-01", bis: "2026-12-31" });
+    wirft(() => zeitraumGrenzen("tag", "2026-12-23"), "Unbekannte Periode");
+    wirft(() => zeitraumGrenzen("woche", "2026-02-30"), "Ungültiges Datum");
+  } },
+  { name: "Vorperiode: Woche 21.–27.12.2026 → 14.–20.12.; Monat Dezember → November; März → Februar (28 Tage); Jahr 2026 → 2025", lauf() {
+    gleich(vorperiodenGrenzen("woche", "2026-12-21", "2026-12-27"), { von: "2026-12-14", bis: "2026-12-20" });
+    gleich(vorperiodenGrenzen("monat", "2026-12-01", "2026-12-31"), { von: "2026-11-01", bis: "2026-11-30" });
+    gleich(vorperiodenGrenzen("monat", "2026-03-01", "2026-03-31"), { von: "2026-02-01", bis: "2026-02-28" });
+    gleich(vorperiodenGrenzen("jahr", "2026-01-01", "2026-12-31"), { von: "2025-01-01", bis: "2025-12-31" });
+    wirft(() => vorperiodenGrenzen("tag", "2026-12-21", "2026-12-27"), "Unbekannte Periode");
+  } },
+  { name: "Nächste Periode: Woche über den Jahreswechsel 28.12.2026–03.01.2027; Monat Januar 2027; Jahr 2027", lauf() {
+    gleich(nachperiodenGrenzen("woche", "2026-12-21", "2026-12-27"), { von: "2026-12-28", bis: "2027-01-03" });
+    gleich(nachperiodenGrenzen("monat", "2026-12-01", "2026-12-31"), { von: "2027-01-01", bis: "2027-01-31" });
+    gleich(nachperiodenGrenzen("jahr", "2026-01-01", "2026-12-31"), { von: "2027-01-01", bis: "2027-12-31" });
+  } },
+  { name: "Vorjahr: derselbe Zeitraum ein Jahr früher; 29.02.2028 wird zu 28.02.2027", lauf() {
+    gleich(vorjahresGrenzen("2026-12-21", "2026-12-27"), { von: "2025-12-21", bis: "2025-12-27" });
+    gleich(vorjahresGrenzen("2028-02-28", "2028-02-29"), { von: "2027-02-28", bis: "2027-02-28" });
+    gleich(vorjahresGrenzen("2026-01-01", "2026-12-31"), { von: "2025-01-01", bis: "2025-12-31" });
+  } },
+  { name: "Wareneinsatz im Zeitraum: 10 Stück à 0,40 € Einkauf über 7 Tage → Monat 4,00 €, ein Tag 0,57 €; ohne Einkaufspreis 0 €", lauf() {
+    const zeilen = [{ umsatz_berechnet: 10, verkauf_berechnet: 10, einkaufspreis_zum_besuch: 0.4, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    gleich(wareneinsatzImZeitraum(zeilen, "2026-12-01", "2026-12-31"), 4);
+    gleich(wareneinsatzImZeitraum(zeilen, "2026-12-21", "2026-12-21"), 0.57);
+    gleich(wareneinsatzImZeitraum(zeilen, "2026-11-01", "2026-11-30"), 0);
+    gleich(wareneinsatzImZeitraum([{ umsatz_berechnet: 5, verkauf_berechnet: 5, einkaufspreis_zum_besuch: null, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }], "2026-12-01", "2026-12-31"), 0);
+  } },
+  { name: "Schwundkosten im Zeitraum: 3 Stück à 0,40 € und 2 Stück à 0,5333 € = 2,27 €; Einträge außerhalb oder ohne Preis zählen nicht", lauf() {
+    const schwund = [
+      { datum: "2026-12-23", menge: 3, einkaufspreis: 0.4 },
+      { datum: "2026-12-21", menge: 2, einkaufspreis: 0.5333 },
+      { datum: "2026-12-20", menge: 9, einkaufspreis: 0.4 },
+      { datum: "2026-12-23", menge: 1 },
+      null
+    ];
+    gleich(schwundkostenImZeitraum(schwund, "2026-12-21", "2026-12-27"), 2.27);
+    gleich(schwundkostenImZeitraum(schwund, "2026-12-24", "2026-12-27"), 0);
+    gleich(schwundkostenImZeitraum([], "2026-12-21", "2026-12-27"), 0);
+  } },
+  { name: "Daten und Schätzung im Zeitraum: 7-Tage-Besuch ist keine Schätzung, 8-Tage-Besuch schon; Zeile ohne Verkauf zählt als Daten", lauf() {
+    const kurz = [{ umsatz_berechnet: 7, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    gleich(datenImZeitraum(kurz, "2026-12-21", "2026-12-27"), true);
+    gleich(datenImZeitraum(kurz, "2026-12-22", "2026-12-27"), false);
+    gleich(schaetzungImZeitraum(kurz, "2026-12-21", "2026-12-27"), false);
+    const lang = [{ umsatz_berechnet: 8, zeitraum_von: "2026-12-13", zeitraum_bis: "2026-12-21" }];
+    gleich(schaetzungImZeitraum(lang, "2026-12-21", "2026-12-27"), true);
+    gleich(schaetzungImZeitraum(lang, "2026-11-01", "2026-11-30"), false);
+    gleich(schaetzungImZeitraum([{ umsatz_berechnet: 8 }], "2026-12-21", "2026-12-27"), false);
+    gleich(datenImZeitraum([{ umsatz_berechnet: 0, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-21" }], "2026-12-21", "2026-12-21"), true);
+  } },
+  { name: "Kennzahlen im Zeitraum: 14,00 € Umsatz, 7,00 € Wareneinsatz, 7,00 € Rohgewinn, Marge 50 %, 1,00 € Schwund → 6,00 € Gewinn nach Schwund", lauf() {
+    const zeilen = [{ umsatz_berechnet: 14, verkauf_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" }];
+    const schwund = [{ datum: "2026-12-23", menge: 2, einkaufspreis: 0.5 }];
+    const k = kennzahlenImZeitraum(zeilen, schwund, "2026-12-21", "2026-12-27");
+    gleich(k.umsatz, 14);
+    gleich(k.wareneinsatz, 7);
+    gleich(k.rohgewinn, 7);
+    gleich(k.marge, 50);
+    gleich(k.schwundkosten, 1);
+    gleich(k.gewinnNachSchwund, 6);
+    gleich(k.vorhanden, true);
+    gleich(k.schaetzung, false);
+    const leer = kennzahlenImZeitraum(zeilen, schwund, "2026-12-28", "2027-01-03");
+    gleich(leer.umsatz, 0);
+    gleich(leer.wareneinsatz, 0);
+    gleich(leer.marge, null);
+    gleich(leer.schwundkosten, 0);
+    gleich(leer.gewinnNachSchwund, 0);
+    gleich(leer.vorhanden, false);
+  } },
+  { name: "Vergleich: 36 statt 30 → +6,00 € und +20 %; 10 statt 20 → −10,00 € und −50 %; Vergleichswert 0 → Prozent n. v.; ohne Daten → n. v.", lauf() {
+    gleich(vergleichBerechnen(36, 30, true), { vorhanden: true, differenz: 6, prozent: 20 });
+    const minus = vergleichBerechnen(10, 20, true);
+    gleich(minus.vorhanden, true);
+    gleich(minus.differenz, -10);
+    gleich(minus.prozent, -50);
+    gleich(vergleichBerechnen(5, 0, true), { vorhanden: true, differenz: 5, prozent: null });
+    gleich(vergleichBerechnen(5, 0, false), { vorhanden: false, differenz: null, prozent: null });
+  } },
+  { name: "Vergleich mit Zehntel-Rundung (Marge): 49,96 statt 50,02 → −0,1; winzige Abweichung ergibt 0 und 0 %, kein −0", lauf() {
+    const a = vergleichBerechnen(49.96, 50.02, true, 1);
+    gleich(a.vorhanden, true);
+    gleich(a.differenz, -0.1);
+    const b = vergleichBerechnen(50, 50.02, true, 1);
+    gleich(b.differenz, 0);
+    const c = vergleichBerechnen(10, 10, true);
+    gleich(c.prozent, 0);
+  } },
+  { name: "Auswertung Woche mit Vorperiode und Vorjahr: Umsatz 14,00 € statt 7,00 € (+100 %) und statt 10,00 € (+40 %); Gewinn nach Schwund 6,00 €", lauf() {
+    const zeilen = [
+      { umsatz_berechnet: 14, verkauf_berechnet: 14, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" },
+      { umsatz_berechnet: 7, verkauf_berechnet: 7, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-13", zeitraum_bis: "2026-12-20" },
+      { umsatz_berechnet: 10, verkauf_berechnet: 10, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2025-12-20", zeitraum_bis: "2025-12-27" }
+    ];
+    const schwund = [
+      { datum: "2026-12-23", menge: 2, einkaufspreis: 0.5 },
+      { datum: "2026-12-16", menge: 1, einkaufspreis: 0.5 },
+      { datum: "2025-12-24", menge: 1, einkaufspreis: 0.5 }
+    ];
+    const a = auswertungBerechnen(zeilen, schwund, "woche", "2026-12-21", "2026-12-27");
+    gleich(a.art, "woche");
+    gleich(a.zeitraum, { von: "2026-12-21", bis: "2026-12-27" });
+    gleich(a.kennzahlen.umsatz, 14);
+    gleich(a.kennzahlen.wareneinsatz, 7);
+    gleich(a.kennzahlen.rohgewinn, 7);
+    gleich(a.kennzahlen.marge, 50);
+    gleich(a.kennzahlen.schwundkosten, 1);
+    gleich(a.kennzahlen.gewinnNachSchwund, 6);
+    gleich(a.vorperiode.zeitraum, { von: "2026-12-14", bis: "2026-12-20" });
+    gleich(a.vorperiode.umsatz, { vorhanden: true, differenz: 7, prozent: 100 });
+    gleich(a.vorperiode.wareneinsatz, { vorhanden: true, differenz: 3.5, prozent: 100 });
+    gleich(a.vorperiode.rohgewinn, { vorhanden: true, differenz: 3.5, prozent: 100 });
+    gleich(a.vorperiode.marge, { vorhanden: true, differenz: 0, prozent: 0 });
+    gleich(a.vorperiode.gewinnNachSchwund, { vorhanden: true, differenz: 3, prozent: 100 });
+    gleich(a.vorjahr.zeitraum, { von: "2025-12-21", bis: "2025-12-27" });
+    gleich(a.vorjahr.umsatz, { vorhanden: true, differenz: 4, prozent: 40 });
+    gleich(a.vorjahr.gewinnNachSchwund.differenz, 1.5);
+    gleich(Math.round(a.vorjahr.gewinnNachSchwund.prozent * 100) / 100, 33.33);
+  } },
+  { name: "Auswertung ohne Vergleichsdaten: Vorperiode und Vorjahr sind n. v.; Monat und Jahr vergleichen mit Vorperiode und Vorjahr", lauf() {
+    const zeilen = [{ umsatz_berechnet: 10, verkauf_berechnet: 10, einkaufspreis_zum_besuch: 0.5, zeitraum_von: "2026-12-20", zeitraum_bis: "2026-12-27" }];
+    const a = auswertungBerechnen(zeilen, [], "woche", "2026-12-21", "2026-12-27");
+    gleich(a.kennzahlen.umsatz, 10);
+    gleich(a.vorperiode.umsatz, { vorhanden: false, differenz: null, prozent: null });
+    gleich(a.vorjahr.gewinnNachSchwund.vorhanden, false);
+    const m = auswertungBerechnen(zeilen, [], "monat", "2026-12-01", "2026-12-31");
+    gleich(m.vorperiode.zeitraum, { von: "2026-11-01", bis: "2026-11-30" });
+    gleich(m.vorjahr.zeitraum, { von: "2025-12-01", bis: "2025-12-31" });
+    gleich(m.vorperiode.umsatz.vorhanden, false);
+    const j = auswertungBerechnen(zeilen, [], "jahr", "2026-01-01", "2026-12-31");
+    gleich(j.kennzahlen.umsatz, 10);
+    gleich(j.vorperiode.zeitraum, { von: "2025-01-01", bis: "2025-12-31" });
+    gleich(j.vorjahr.zeitraum, { von: "2025-01-01", bis: "2025-12-31" });
+    gleich(j.vorperiode.umsatz.vorhanden, false);
   } }
 ];

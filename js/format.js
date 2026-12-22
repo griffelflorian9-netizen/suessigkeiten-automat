@@ -30,6 +30,21 @@ function euroText(zahl) {
   return euroFormat.format(zahl);
 }
 
+// Prozentzahl mit einer Nachkommastelle, z. B. 20 -> "20,0 %", −2.5 -> "-2,5 %"
+const prozentFormat = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1
+});
+
+function prozentText(zahl) {
+  return prozentFormat.format(zahl) + " %";
+}
+
+// Prozentpunkte, z. B. 2.5 -> "2,5 Prozentpunkte"
+function prozentpunkteText(zahl) {
+  return prozentFormat.format(zahl) + " Prozentpunkte";
+}
+
 // Datum "2026-12-20" -> "20.12.2026" (Spezifikation: TT.MM.JJJJ)
 function datumAnzeigen(isoDatum) {
   if (!isoDatum) return "";
