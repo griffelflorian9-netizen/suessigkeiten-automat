@@ -79,6 +79,20 @@ async function protokollListeZeigen() {
     weiter.href = "#besuch";
     kopf.appendChild(weiter);
   }
+  if (gespeichert.length > 0) {
+    // CSV-Export für Excel (Schritt 35)
+    const csvMeldung = elementBauen("p", "klein");
+    csvMeldung.setAttribute("role", "status");
+    const csvKnopf = elementBauen("button", "knopf knopf-hell knopf-klein", "Besuche als CSV für Excel");
+    csvKnopf.type = "button";
+    csvKnopf.addEventListener("click", () => {
+      const name = csvDateiname("besuche", jetztAlsIso());
+      csvHerunterladen(name, csvBesucheBauen(besuche, zeilen));
+      csvMeldung.textContent = "CSV-Datei heruntergeladen: " + name;
+    });
+    kopf.appendChild(csvKnopf);
+    kopf.appendChild(csvMeldung);
+  }
   platz.appendChild(kopf);
 
   if (gespeichert.length === 0) {

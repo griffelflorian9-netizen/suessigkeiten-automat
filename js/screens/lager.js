@@ -118,6 +118,44 @@ async function lagerUebersichtZeigen() {
   aktionen.appendChild(schwundNeu);
   platz.appendChild(aktionen);
 
+  // ----- CSV-Export für Excel (Schritt 35) -----
+  const csvMeldung = elementBauen("p", "klein");
+  csvMeldung.setAttribute("role", "status");
+  const csvReihe = elementBauen("div", "knopfreihe");
+  const csvBestandKnopf = elementBauen("button", "knopf knopf-hell knopf-klein", "Lagerbestand als CSV");
+  csvBestandKnopf.type = "button";
+  csvBestandKnopf.addEventListener("click", () => {
+    const zeilen = sichtbar.map((p) => {
+      const bestand = lagerBestandVon(daten, p.id);
+      const gleitend = lagerPreisAmTag(daten, p.id, heute);
+      const preis = gleitend !== null ? gleitend : p.einkaufspreis_aktuell;
+      return { name: p.name, bestand: bestand, einkaufspreis: preis, lagerwert: aufCentRunden(bestand * preis) };
+    });
+    const name = csvDateiname("lagerbestand", jetztAlsIso());
+    csvHerunterladen(name, csvLagerbestandBauen(zeilen));
+    csvMeldung.textContent = "CSV-Datei heruntergeladen: " + name;
+  });
+  const csvEingaengeKnopf = elementBauen("button", "knopf knopf-hell knopf-klein", "Wareneingänge als CSV");
+  csvEingaengeKnopf.type = "button";
+  csvEingaengeKnopf.addEventListener("click", () => {
+    const sortiert = eingaenge.slice().sort((a, b) => (a.datum !== b.datum ? (a.datum < b.datum ? 1 : -1) : b.id - a.id));
+    const zeilen = sortiert.map((e) => {
+      const produkt = produktNachId[e.produkt_id];
+      return {
+        datum: e.datum, produkt: produkt ? produkt.name : "(unbekanntes Produkt)", menge: e.menge,
+        einkaufspreis: e.einkaufspreis_pro_stueck,
+        gesamtpreis: e.gesamtpreis !== undefined ? e.gesamtpreis : gesamtpreisAusStueckpreis(e.menge, e.einkaufspreis_pro_stueck)
+      };
+    });
+    const name = csvDateiname("wareneingaenge", jetztAlsIso());
+    csvHerunterladen(name, csvWareneingaengeBauen(zeilen));
+    csvMeldung.textContent = "CSV-Datei heruntergeladen: " + name;
+  });
+  csvReihe.appendChild(csvBestandKnopf);
+  csvReihe.appendChild(csvEingaengeKnopf);
+  platz.appendChild(csvReihe);
+  platz.appendChild(csvMeldung);
+
   // ----- Lagerbestand je Produkt -----
   const bestandKarte = elementBauen("section", "karte");
   bestandKarte.appendChild(elementBauen("h2", "", "Lagerbestand"));

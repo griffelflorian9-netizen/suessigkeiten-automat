@@ -580,6 +580,29 @@ async function auswertungZeigen(platz, meineNr) {
   navigation.appendChild(weiter);
   karte.appendChild(navigation);
 
+  // ----- CSV-Export für Excel (Schritt 35) -----
+  const csvMeldung = elementBauen("p", "klein");
+  csvMeldung.setAttribute("role", "status");
+  const csvReihe = elementBauen("div", "knopfreihe");
+  const csvKennzahlenKnopf = elementBauen("button", "knopf knopf-hell knopf-klein", "Kennzahlen als CSV");
+  csvKennzahlenKnopf.type = "button";
+  csvKennzahlenKnopf.addEventListener("click", () => {
+    const name = csvDateiname("auswertung-" + auswertungArt + "-" + zeitraum.von, jetztAlsIso());
+    csvHerunterladen(name, csvAuswertungBauen(auswertungZeitraumName(auswertungArt, zeitraum.von, zeitraum.bis), kennzahlen));
+    csvMeldung.textContent = "CSV-Datei heruntergeladen: " + name;
+  });
+  const csvProdukteKnopf = elementBauen("button", "knopf knopf-hell knopf-klein", "Produkte als CSV");
+  csvProdukteKnopf.type = "button";
+  csvProdukteKnopf.addEventListener("click", () => {
+    const name = csvDateiname("produkte-" + auswertungArt + "-" + zeitraum.von, jetztAlsIso());
+    csvHerunterladen(name, csvProdukteBauen(produktAuswertung));
+    csvMeldung.textContent = "CSV-Datei heruntergeladen: " + name;
+  });
+  csvReihe.appendChild(csvKennzahlenKnopf);
+  csvReihe.appendChild(csvProdukteKnopf);
+  karte.appendChild(csvReihe);
+  karte.appendChild(csvMeldung);
+
   if (!kennzahlen.vorhanden) {
     karte.appendChild(elementBauen("p", "hinweis",
       "Für diesen Zeitraum gibt es keine abgeschlossenen Besuche. Die Werte sind deshalb 0,00 €."));
