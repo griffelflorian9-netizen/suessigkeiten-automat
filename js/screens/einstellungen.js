@@ -1,5 +1,5 @@
-// Einstellungen: Backup erstellen und importieren (Schritte 23 und 24), Daten löschen,
-// Sicherheit (PIN), Lager und der Systemstatus. Erinnerungen und weitere Einstellungen kommen später dazu.
+// Einstellungen: Backup erstellen und importieren (Schritte 23 und 24), Backup-Erinnerung (Schritt 26),
+// Daten löschen, Sicherheit (PIN), Lager und der Systemstatus. Weitere Einstellungen kommen später dazu.
 bildschirmRegistrieren("einstellungen", {
   titel: "Einstellungen",
   bereich: "mehr",
@@ -80,6 +80,62 @@ function einstellungenBackupKarte() {
   karte.appendChild(elementBauen("p", "klein",
     "Beim Importieren werden ALLE Daten auf diesem Gerät gelöscht und durch die Backup-Datei ersetzt. " +
     "Danach gilt die PIN aus dem Backup. Merke dir diese PIN."));
+
+  // ----- Backup-Erinnerung einstellen -----
+  const erinnerung = elementBauen("div", "schwund-box");
+  erinnerung.appendChild(elementBauen("h3", "schwund-titel", "Backup-Erinnerung"));
+  erinnerung.appendChild(elementBauen("p", "klein",
+    "Im Cockpit erscheint eine Erinnerung, wenn das letzte Backup älter ist oder mehrere Besuche zurückliegt."));
+
+  const tageFeld = elementBauen("input", "eingabe");
+  tageFeld.type = "number";
+  tageFeld.min = "1";
+  tageFeld.max = "365";
+  tageFeld.step = "1";
+  tageFeld.inputMode = "numeric";
+  tageFeld.setAttribute("aria-label", "Backup-Erinnerung: älter als so viele Tage");
+  erinnerung.appendChild(feldBauen("Älter als (Tage)", tageFeld));
+
+  const besucheFeld = elementBauen("input", "eingabe");
+  besucheFeld.type = "number";
+  besucheFeld.min = "1";
+  besucheFeld.max = "365";
+  besucheFeld.step = "1";
+  besucheFeld.inputMode = "numeric";
+  besucheFeld.setAttribute("aria-label", "Backup-Erinnerung: ab so vielen Besuchen");
+  erinnerung.appendChild(feldBauen("Oder Besuche seit dem letzten Backup", besucheFeld));
+
+  const erinnerungStatus = elementBauen("p", "klein");
+  erinnerungStatus.setAttribute("role", "status");
+  erinnerung.appendChild(erinnerungStatus);
+  karte.appendChild(erinnerung);
+
+  einstellungLesen("backup_erinnerung_tage").then((wert) => {
+    if (karte.isConnected) tageFeld.value = String(typeof wert === "number" ? wert : 30);
+  }).catch(() => { if (karte.isConnected) tageFeld.value = "30"; });
+  einstellungLesen("backup_erinnerung_besuche").then((wert) => {
+    if (karte.isConnected) besucheFeld.value = String(typeof wert === "number" ? wert : 3);
+  }).catch(() => { if (karte.isConnected) besucheFeld.value = "3"; });
+
+  function erinnerungSpeichern(feld, schluessel, standard) {
+    const text = feld.value.trim();
+    const zahl = Number(text);
+    if (!/^\d+$/.test(text) || zahl < 1 || zahl > 365) {
+      erinnerungStatus.textContent = "Bitte gib eine ganze Zahl von 1 bis 365 ein.";
+      einstellungLesen(schluessel).then((wert) => {
+        if (karte.isConnected) feld.value = String(typeof wert === "number" ? wert : standard);
+      }).catch(() => { if (karte.isConnected) feld.value = String(standard); });
+      return;
+    }
+    erinnerungStatus.textContent = "";
+    einstellungSchreiben(schluessel, zahl).then(() => {
+      if (karte.isConnected) erinnerungStatus.textContent = "Backup-Erinnerung gespeichert. ✅";
+    }).catch((fehler) => {
+      if (karte.isConnected) erinnerungStatus.textContent = "Speichern fehlgeschlagen: " + fehler.message;
+    });
+  }
+  tageFeld.addEventListener("change", () => erinnerungSpeichern(tageFeld, "backup_erinnerung_tage", 30));
+  besucheFeld.addEventListener("change", () => erinnerungSpeichern(besucheFeld, "backup_erinnerung_besuche", 3));
 
   const okMeldung = elementBauen("p", "meldung-ok");
   okMeldung.setAttribute("role", "status");

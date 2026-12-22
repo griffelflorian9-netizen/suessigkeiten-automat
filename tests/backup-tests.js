@@ -108,5 +108,76 @@ const BACKUP_TESTS = [
     wirft(() => backupTextAlsBlob({ typ: "image/jpeg", daten: "!!!kein base64!!!" }), "Foto");
     wirft(() => backupTextAlsBlob({ typ: "image/jpeg" }), "Foto");
     wirft(() => backupTextAlsBlob(null), "Foto");
+  } },
+
+  // ----- Backup-Erinnerung (Schritt 26) -----
+  { name: "Backup-Erinnerung: letztes Backup vor 10 Tagen, 2 Besuche seitdem → nicht fällig", lauf() {
+    const besuche = [
+      { id: 1, status: "abgeschlossen", datum_zeit: "2026-12-15T12:00:00.000Z" },
+      { id: 2, status: "abgeschlossen", datum_zeit: "2026-12-16T12:00:00.000Z" }
+    ];
+    const info = backupErinnerungPruefen(besuche, "2026-12-11T12:00:00.000Z", "2026-12-21", 30, 3);
+    gleich(info.faellig, false);
+    gleich(info.hatteBackup, true);
+    gleich(info.tageSeit, 10);
+    gleich(info.besucheSeit, 2);
+    gleich(info.tageGrenze, 30);
+    gleich(info.besucheGrenze, 3);
+  } },
+  { name: "Backup-Erinnerung: älter als 30 Tage → fällig; genau 30 Tage → noch nicht", lauf() {
+    const alt = backupErinnerungPruefen([], "2026-11-20T12:00:00.000Z", "2026-12-21", 30, 3);
+    gleich(alt.faellig, true);
+    gleich(alt.tageSeit, 31);
+    const genau = backupErinnerungPruefen([], "2026-11-21T12:00:00.000Z", "2026-12-21", 30, 3);
+    gleich(genau.tageSeit, 30);
+    gleich(genau.faellig, false);
+  } },
+  { name: "Backup-Erinnerung: 3 Besuche seit dem letzten Backup → fällig; Entwurf und storniert zählen nicht", lauf() {
+    const besuche = [
+      { id: 1, status: "abgeschlossen", datum_zeit: "2026-12-15T12:00:00.000Z" },
+      { id: 2, status: "abgeschlossen", datum_zeit: "2026-12-19T12:00:00.000Z" },
+      { id: 3, status: "abgeschlossen", datum_zeit: "2026-12-20T12:00:00.000Z" },
+      { id: 4, status: "storniert", datum_zeit: "2026-12-20T13:00:00.000Z" },
+      { id: 5, status: "Entwurf", datum_zeit: "2026-12-21T12:00:00.000Z" },
+      { id: 6, status: "abgeschlossen", datum_zeit: "2026-12-21T11:00:00.000Z" }
+    ];
+    const zwei = backupErinnerungPruefen(besuche.slice(0, 3), "2026-12-18T12:00:00.000Z", "2026-12-21", 30, 3);
+    gleich(zwei.faellig, false);
+    gleich(zwei.besucheSeit, 2);        // 19.12. und 20.12.
+    const drei = backupErinnerungPruefen(besuche, "2026-12-18T12:00:00.000Z", "2026-12-21", 30, 3);
+    gleich(drei.faellig, true);
+    gleich(drei.tageSeit, 3);
+    gleich(drei.besucheSeit, 3);        // 19.12., 20.12. und 21.12. abgeschlossen; storniert und Entwurf zählen nicht
+  } },
+  { name: "Backup-Erinnerung ohne Backup: 2 Besuche → nicht fällig, 3 Besuche → fällig, erster Besuch älter als 30 Tage → fällig", lauf() {
+    const zwei = [
+      { id: 1, status: "abgeschlossen", datum_zeit: "2026-12-15T12:00:00.000Z" },
+      { id: 2, status: "abgeschlossen", datum_zeit: "2026-12-20T12:00:00.000Z" }
+    ];
+    const info = backupErinnerungPruefen(zwei, null, "2026-12-21", 30, 3);
+    gleich(info.faellig, false);
+    gleich(info.hatteBackup, false);
+    gleich(info.besucheSeit, 2);
+    gleich(info.tageSeit, 6);
+    const drei = backupErinnerungPruefen(zwei.concat([{ id: 3, status: "abgeschlossen", datum_zeit: "2026-12-21T12:00:00.000Z" }]), null, "2026-12-21", 30, 3);
+    gleich(drei.faellig, true);
+    const alt = backupErinnerungPruefen([{ id: 1, status: "abgeschlossen", datum_zeit: "2026-11-01T12:00:00.000Z" }], null, "2026-12-21", 30, 3);
+    gleich(alt.faellig, true);
+    gleich(alt.tageSeit, 50);
+    const leer = backupErinnerungPruefen([], null, "2026-12-21", 30, 3);
+    gleich(leer.faellig, false);
+    gleich(leer.tageSeit, null);
+    gleich(leer.besucheSeit, 0);
+  } },
+  { name: "Backup-Erinnerung: ungültige Grenzen fallen auf 30 Tage und 3 Besuche zurück", lauf() {
+    const besuche = [
+      { id: 1, status: "abgeschlossen", datum_zeit: "2026-12-19T12:00:00.000Z" },
+      { id: 2, status: "abgeschlossen", datum_zeit: "2026-12-20T12:00:00.000Z" },
+      { id: 3, status: "abgeschlossen", datum_zeit: "2026-12-21T12:00:00.000Z" }
+    ];
+    const info = backupErinnerungPruefen(besuche, null, "2026-12-21", 0, null);
+    gleich(info.tageGrenze, 30);
+    gleich(info.besucheGrenze, 3);
+    gleich(info.faellig, true);
   } }
 ];

@@ -350,5 +350,30 @@ const ANALYTICS_TESTS = [
     gleich(l.besuchId, 6);
     gleich(l.differenz, null);
     gleich(l.erwartet, null);
+  } },
+  // ----- Verkaufstempo (Schritt 26) -----
+  { name: "Verkaufstempo: 14 Stück in 7 Tagen (15.–21.12.) = 2 Stück pro Tag; anderes Produkt → null", lauf() {
+    const zeilen = [{ produkt_id: 11, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    gleich(verkaufstempoProTag(zeilen, 11, "2026-12-21", 28), 2);
+    gleich(verkaufstempoProTag(zeilen, 12, "2026-12-21", 28), null);
+  } },
+  { name: "Verkaufstempo: bei weniger Tagen mit Daten zählen die vorhandenen Tage (7 Stück in 7 Tagen, Stand 14.12. = 0,5 pro Tag)", lauf() {
+    const zeilen = [{ produkt_id: 11, verkauf_berechnet: 7, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-07" }];
+    gleich(verkaufstempoProTag(zeilen, 11, "2026-12-14", 28), 0.5);
+  } },
+  { name: "Verkaufstempo: Besuch am selben Tag zählt als 1 Tag; Daten außerhalb der 28 Tage oder ohne Daten → null", lauf() {
+    const heute = [{ produkt_id: 11, verkauf_berechnet: 3, zeitraum_von: "2026-12-21", zeitraum_bis: "2026-12-21" }];
+    gleich(verkaufstempoProTag(heute, 11, "2026-12-21", 28), 3);
+    const alt = [{ produkt_id: 11, verkauf_berechnet: 9, zeitraum_von: "2026-11-01", zeitraum_bis: "2026-11-10" }];
+    gleich(verkaufstempoProTag(alt, 11, "2026-12-21", 28), null);
+    gleich(verkaufstempoProTag([], 11, "2026-12-21", 28), null);
+  } },
+  { name: "Verkauf im Zeitraum je Produkt: 21 Stück über 21 Tage verteilt → 14 Stück in 14 Tagen; andere Produkte zählen nicht", lauf() {
+    const zeilen = [
+      { produkt_id: 11, verkauf_berechnet: 21, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" },
+      { produkt_id: 12, verkauf_berechnet: 99, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" }
+    ];
+    gleich(verkaufStueckImZeitraum(zeilen, 11, "2026-12-01", "2026-12-14"), 14);
+    gleich(verkaufStueckImZeitraum(zeilen, 11, "2026-12-01", "2026-12-21"), 21);
   } }
 ];

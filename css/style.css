@@ -947,6 +947,84 @@ textarea.eingabe {
   color: #8c1d18;
 }
 
+/* ---------- Cockpit: Empfehlungen und Backup-Erinnerung ---------- */
+.empfehlungen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.empfehlung-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #f6f1ea;
+  border: 1px solid #d9cfc2;
+  border-radius: 12px;
+  color: #2b2118;
+  text-decoration: none;
+}
+
+.empfehlung-link:active {
+  background: #efe6da;
+}
+
+.empfehlung-nr {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empfehlung-text {
+  overflow-wrap: anywhere;
+}
+
+.empfehlung-p1 .empfehlung-link {
+  border-color: #c62828;
+  border-width: 2px;
+  background: #fdeceb;
+}
+
+.empfehlung-p1 .empfehlung-nr {
+  background: #c62828;
+}
+
+.empfehlung-p2 .empfehlung-link,
+.empfehlung-p3 .empfehlung-link,
+.empfehlung-p4 .empfehlung-link,
+.empfehlung-p5 .empfehlung-link {
+  border-color: #f0cf8f;
+  background: #fff4e0;
+}
+
+.empfehlung-p2 .empfehlung-nr,
+.empfehlung-p3 .empfehlung-nr,
+.empfehlung-p4 .empfehlung-nr,
+.empfehlung-p5 .empfehlung-nr {
+  background: #7a4b00;
+}
+
+.backup-erinnerung {
+  border-color: #f0cf8f;
+  background: #fff9ee;
+}
+
+.backup-erinnerung h2 {
+  color: #7a4b00;
+}
+
 /* ---------- Warnungen (Cockpit und Auswertungen) ---------- */
 .warnungsliste {
   margin-top: 10px;

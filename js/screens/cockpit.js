@@ -1,8 +1,8 @@
 // Cockpit (Startseite).
 // Zeigt die vier Kennzahlen-Kacheln (Umsatz diese Woche, Rohgewinn diesen Monat,
-// Fächer unter Mindestbestand, letzte Kassendifferenz), den Knopf "Neuer Besuch"
-// und die Warnungen zu Mindestbestand und MHD.
-// Die Top-3-Empfehlungen und die Backup-Erinnerung kommen in Schritt 26.
+// Fächer unter Mindestbestand, letzte Kassendifferenz), die Top-3-Handlungsempfehlungen,
+// den Knopf "Neuer Besuch", bei Bedarf die Backup-Erinnerung und die Warnungen
+// zu Mindestbestand und MHD.
 
 let cockpitZeichenNr = 0;
 
@@ -32,6 +32,9 @@ async function cockpitZeigen(platz, meineNr) {
   let zeilen;
   let toleranzProzent;
   let toleranzEuro;
+  let letztesBackupDatum;
+  let backupTage;
+  let backupBesuche;
   try {
     faecher = await db.faecher.toArray();
     produkte = await db.produkte.toArray();
@@ -39,6 +42,9 @@ async function cockpitZeigen(platz, meineNr) {
     zeilen = await db.besuchszeilen.toArray();
     toleranzProzent = await einstellungLesen("kassentoleranz_prozent");
     toleranzEuro = await einstellungLesen("kassentoleranz_euro");
+    letztesBackupDatum = await einstellungLesen("letztes_backup_datum");
+    backupTage = await einstellungLesen("backup_erinnerung_tage");
+    backupBesuche = await einstellungLesen("backup_erinnerung_besuche");
   } catch (fehler) {
     if (meineNr !== cockpitZeichenNr) return;
     platz.textContent = "";
@@ -83,6 +89,19 @@ async function cockpitZeigen(platz, meineNr) {
 
   const meldungen = warnungenErmitteln(faecher, produkte, heute);
 
+  // Backup-Erinnerung und Top-3-Empfehlungen
+  const backupInfo = backupErinnerungPruefen(besuche, letztesBackupDatum, heute, backupTage, backupBesuche);
+  const empfehlungen = empfehlungenErmitteln({
+    heute: heute,
+    faecher: faecher,
+    produkte: produkte,
+    zeilen: zeilenAbgeschlossen,
+    letzteKasse: letzte,
+    toleranzProzent: toleranzProzent,
+    toleranzEuro: toleranzEuro,
+    backup: backupInfo
+  });
+
   platz.textContent = "";
 
   const uebersicht = elementBauen("section", "karte");
@@ -122,6 +141,8 @@ async function cockpitZeigen(platz, meineNr) {
   uebersicht.appendChild(raster);
   platz.appendChild(uebersicht);
 
+  platz.appendChild(cockpitEmpfehlungenKarteBauen(empfehlungen));
+
   const knopf = elementBauen("a", "knopf knopf-gross", "Neuer Besuch");
   knopf.href = "#besuch";
   platz.appendChild(knopf);
@@ -131,8 +152,63 @@ async function cockpitZeigen(platz, meineNr) {
       "Es gibt einen unfertigen Besuch. Der Knopf „Neuer Besuch“ setzt ihn fort."));
   }
 
+  if (backupInfo.faellig) {
+    platz.appendChild(cockpitBackupKarteBauen(backupInfo));
+  }
+
   platz.appendChild(warnungsKarteBauen("Warnungen", meldungen,
     meldungen.length > 0
       ? "Fülle knappe Fächer beim nächsten Besuch auf und prüfe abgelaufene Ware im Automaten und im Lager."
       : ""));
+}
+
+// Karte "Empfehlungen": zeigt die drei wichtigsten Handlungsempfehlungen.
+function cockpitEmpfehlungenKarteBauen(empfehlungen) {
+  const karte = elementBauen("section", "karte");
+  karte.appendChild(elementBauen("h2", "", "Empfehlungen"));
+  if (!empfehlungen || empfehlungen.length === 0) {
+    karte.appendChild(elementBauen("p", "", "✅ Zurzeit keine Empfehlungen. Alles ist in Ordnung."));
+    return karte;
+  }
+  karte.appendChild(elementBauen("p", "klein", "Die drei wichtigsten Punkte zuerst. Tippe auf einen Punkt, um dorthin zu gehen."));
+  const liste = elementBauen("ol", "empfehlungen");
+  empfehlungen.slice(0, 3).forEach((e, i) => {
+    const eintrag = elementBauen("li", "empfehlung empfehlung-p" + e.prioritaet);
+    const link = elementBauen("a", "empfehlung-link");
+    link.href = e.ziel;
+    link.appendChild(elementBauen("span", "empfehlung-nr", String(i + 1)));
+    link.appendChild(elementBauen("span", "empfehlung-text", e.text));
+    eintrag.appendChild(link);
+    liste.appendChild(eintrag);
+  });
+  karte.appendChild(liste);
+  return karte;
+}
+
+// Karte "Backup-Erinnerung": erscheint nur, wenn das Backup fällig ist.
+function cockpitBackupKarteBauen(info) {
+  const karte = elementBauen("section", "karte backup-erinnerung");
+  karte.appendChild(elementBauen("h2", "", "Backup-Erinnerung"));
+  const teile = [];
+  if (!info.hatteBackup) teile.push("Du hast noch kein Backup erstellt.");
+  if (info.tageSeit !== null && info.tageSeit > info.tageGrenze) {
+    teile.push(info.hatteBackup
+      ? "Das letzte Backup ist " + info.tageSeit + " Tage alt."
+      : "Der erste Besuch ist " + info.tageSeit + " Tage her.");
+  }
+  if (info.besucheSeit >= info.besucheGrenze) {
+    if (info.hatteBackup) {
+      teile.push("Seit dem letzten Backup gab es " + info.besucheSeit +
+        (info.besucheSeit === 1 ? " Besuch." : " Besuche."));
+    } else {
+      teile.push("Du hast schon " + info.besucheSeit +
+        (info.besucheSeit === 1 ? " Besuch" : " Besuche") + " gespeichert.");
+    }
+  }
+  karte.appendChild(elementBauen("p", "",
+    teile.join(" ") + " Deine Daten liegen nur auf diesem Gerät. Erstelle jetzt ein Backup, damit sie nicht verloren gehen."));
+  const link = elementBauen("a", "knopf knopf-hell", "Zum Backup");
+  link.href = "#einstellungen";
+  karte.appendChild(link);
+  return karte;
 }

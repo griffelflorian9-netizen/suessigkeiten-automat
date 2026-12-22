@@ -362,6 +362,46 @@ function letzteKassendifferenz(besuche) {
   };
 }
 
+// ---------- Verkaufstempo und Reichweite (Spezifikation 9.4) ----------
+
+// Verkauftes Stück eines Produkts in einem Zeitraum (tagesgenau verteilt, nicht gerundet).
+function verkaufStueckImZeitraum(zeilen, produktId, vonTag, bisTag) {
+  const gefiltert = (zeilen || []).filter((z) => z && z.produkt_id === produktId);
+  return zeilenWertImZeitraum(gefiltert, vonTag, bisTag, (z) => z.verkauf_berechnet);
+}
+
+// Verkaufstempo eines Produkts in Stück pro Tag aus den letzten "tage" Tagen (Standard 28),
+// tagesgenau verteilt. Gibt es weniger Tage mit Daten, werden die vorhandenen Tage geteilt.
+// Ohne Daten (keine Zeile mit Zeitraum im Fenster): null.
+function verkaufstempoProTag(zeilen, produktId, tagIso, tage) {
+  const anzahl = tage || 28;
+  const bisTag = tagNummer(tagIso);
+  const vonIso = tagNummerZuDatum(bisTag - (anzahl - 1));
+  let summe = 0;
+  let fruehester = null;
+  for (const zeile of zeilen || []) {
+    if (!zeile || zeile.produkt_id !== produktId || !zeile.zeitraum_von || !zeile.zeitraum_bis) continue;
+    let tageListe;
+    try {
+      tageListe = tageDesZeitraums(zeile.zeitraum_von, zeile.zeitraum_bis);
+    } catch (fehler) {
+      continue;
+    }
+    const treffer = tageListe.filter((tag) => tag >= vonIso && tag <= tagIso);
+    if (treffer.length === 0) continue;
+    // Für die Zahl der vorhandenen Tage zählt der früheste Tag mit Daten.
+    if (fruehester === null || treffer[0] < fruehester) fruehester = treffer[0];
+    const wert = zeile.verkauf_berechnet;
+    if (typeof wert === "number" && isFinite(wert) && wert !== 0) {
+      summe += (wert * treffer.length) / tageListe.length;
+    }
+  }
+  if (fruehester === null) return null;
+  const vorhandeneTage = tageZwischen(fruehester, tagIso) + 1;
+  const nenner = Math.max(1, Math.min(anzahl, vorhandeneTage));
+  return summe / nenner;
+}
+
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
 
 // Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.

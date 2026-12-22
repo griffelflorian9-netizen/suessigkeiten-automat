@@ -19,6 +19,20 @@ function normalerBesuch() {
   };
 }
 
+// Ausgangsdaten für die Empfehlungen: ein Fach mit genug Bestand, kein MHD, kein Besuch, kein fälliges Backup.
+function empfehlungsBasis() {
+  return {
+    heute: "2026-12-21",
+    faecher: [{ nummer: 1, produkt_id: 11, bestand_aktuell: 5, kapazitaet: 10 }],
+    produkte: [{ id: 11, name: "Gummibärchen", mindestbestand: 3, mhd_grob: null, aktiv: true }],
+    zeilen: [],
+    letzteKasse: null,
+    toleranzProzent: 5,
+    toleranzEuro: 2,
+    backup: { faellig: false, hatteBackup: true, tageSeit: 2, besucheSeit: 0, tageGrenze: 30, besucheGrenze: 3 }
+  };
+}
+
 const CHECKS_TESTS = [
   // ----- Durchschnitt -----
   { name: "Durchschnitt pro Tag: 14 Stück in 7 Tagen und 7 Stück in 7 Tagen = 1,5 pro Tag", lauf() {
@@ -204,5 +218,140 @@ const CHECKS_TESTS = [
     const m = warnungenErmitteln(faecher, produkte, "2026-12-20");
     gleich(m.length, 1);
     gleich(m[0].text.includes("Lagerware") && m[0].text.includes("nicht im Automaten"), true);
+  } },
+
+  // ----- Top-3-Handlungsempfehlungen (Schritt 26) -----
+  { name: "Empfehlungen: alles in Ordnung → keine Empfehlungen", lauf() {
+    gleich(empfehlungenErmitteln(empfehlungsBasis()), []);
+  } },
+  { name: "Empfehlungen Priorität 1: MHD bald oder abgelaufen; abgelaufen dringlicher; ab 14 Tagen nicht", lauf() {
+    const d = empfehlungsBasis();
+    d.produkte.push({ id: 12, name: "Lakritz", mindestbestand: 0, mhd_grob: "2026-12-25", aktiv: true });
+    d.produkte.push({ id: 13, name: "Schoko", mindestbestand: 0, mhd_grob: "2026-12-19", aktiv: true });
+    d.produkte.push({ id: 14, name: "Bonbons", mindestbestand: 0, mhd_grob: "2027-01-04", aktiv: true });   // genau 14 Tage
+    d.faecher.push({ nummer: 2, produkt_id: 12, bestand_aktuell: 5, kapazitaet: 10 });
+    d.faecher.push({ nummer: 3, produkt_id: 13, bestand_aktuell: 5, kapazitaet: 10 });
+    const e = empfehlungenErmitteln(d);
+    gleich(e.map((x) => x.code), ["mhd", "mhd"]);
+    gleich(e.map((x) => x.prioritaet), [1, 1]);
+    gleich(e[0].text.includes("Schoko") && e[0].text.includes("abgelaufen") && e[0].text.includes("(Fach 3)"), true);
+    gleich(e[0].dringlichkeit, 2);          // 2 Tage abgelaufen
+    gleich(e[1].text.includes("Lakritz") && e[1].text.includes("in 4 Tagen") && e[1].text.includes("(Fach 2)"), true);
+    gleich(e[1].dringlichkeit, -4);
+    gleich(e.some((x) => x.text.includes("Bonbons")), false);
+  } },
+  { name: "Empfehlungen Priorität 2: Bestand unter Mindestbestand; genau am Mindestbestand nicht", lauf() {
+    const d = empfehlungsBasis();
+    d.faecher[0].bestand_aktuell = 1;
+    const e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].prioritaet, 2);
+    gleich(e[0].code, "bestand");
+    gleich(e[0].text, "Fach 1 („Gummibärchen“): Nur noch 1 Stück im Fach, der Mindestbestand ist 3.");
+    gleich(e[0].dringlichkeit, 2);
+    const d2 = empfehlungsBasis();
+    d2.faecher[0].bestand_aktuell = 3;
+    gleich(empfehlungenErmitteln(d2), []);
+  } },
+  { name: "Empfehlungen Priorität 2: Reichweite 2,5 Tage bei 2 Stück Verkauf pro Tag; genau 5 Tage reicht gerade nicht", lauf() {
+    const d = empfehlungsBasis();
+    d.produkte[0].mindestbestand = 0;
+    d.faecher[0].bestand_aktuell = 5;
+    d.zeilen = [{ produkt_id: 11, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    const e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].prioritaet, 2);
+    gleich(e[0].text.includes("noch ca. 2,5 Tage"), true);
+    gleich(e[0].dringlichkeit, 2.5);
+    d.faecher[0].bestand_aktuell = 10;      // Reichweite genau 5 Tage
+    gleich(empfehlungenErmitteln(d), []);
+  } },
+  { name: "Empfehlungen Priorität 2: Mindestbestand und knappe Reichweite in einem Punkt (1 Tag, Einzahl)", lauf() {
+    const d = empfehlungsBasis();
+    d.faecher[0].bestand_aktuell = 2;       // Mindestbestand 3
+    d.zeilen = [{ produkt_id: 11, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    const e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].text, "Fach 1 („Gummibärchen“): Nur noch 2 Stück im Fach (Mindestbestand 3). Bei diesem Verkaufstempo reicht der Bestand noch ca. 1 Tag.");
+    gleich(e[0].dringlichkeit, 5);          // (3 - 2) + (5 - 1)
+  } },
+  { name: "Empfehlungen Priorität 3: Kassendifferenz außerhalb der Toleranz; innerhalb nicht", lauf() {
+    const d = empfehlungsBasis();
+    d.letzteKasse = { differenz: -5, erwartet: 8 };
+    const e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].prioritaet, 3);
+    gleich(e[0].code, "kassendifferenz");
+    gleich(e[0].text.includes("−5,00 €") && e[0].text.includes("2,00 €"), true);
+    gleich(e[0].dringlichkeit, 3);
+    const d2 = empfehlungsBasis();
+    d2.letzteKasse = { differenz: -2, erwartet: 8 };
+    gleich(empfehlungenErmitteln(d2), []);
+  } },
+  { name: "Empfehlungen Priorität 4: Ladenhüter-Tendenz nach 3 Wochen; genau die Hälfte des Durchschnitts nicht", lauf() {
+    const d = empfehlungsBasis();
+    d.produkte[0].mindestbestand = 0;
+    d.produkte.push({ id: 12, name: "Lakritz", mindestbestand: 0, mhd_grob: null, aktiv: true });
+    d.faecher.push({ nummer: 2, produkt_id: 12, bestand_aktuell: 5, kapazitaet: 10 });
+    d.zeilen = [
+      { produkt_id: 11, verkauf_berechnet: 21, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" },
+      { produkt_id: 12, verkauf_berechnet: 3, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" }
+    ];
+    const e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].prioritaet, 4);
+    gleich(e[0].code, "ladenhueter");
+    gleich(e[0].text.includes("Lakritz") && e[0].text.includes("3 Stück") && e[0].text.includes("12 Stück"), true);
+    gleich(e[0].dringlichkeit, 9);          // Durchschnitt 12 minus 3
+    d.zeilen[1].verkauf_berechnet = 7;      // Durchschnitt 14, die Hälfte ist 7
+    gleich(empfehlungenErmitteln(d), []);
+  } },
+  { name: "Empfehlungen: Ladenhüter-Tendenz erst ab zwei Produkten", lauf() {
+    const d = empfehlungsBasis();
+    d.produkte[0].mindestbestand = 0;
+    d.zeilen = [{ produkt_id: 11, verkauf_berechnet: 21, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" }];
+    gleich(empfehlungenErmitteln(d), []);
+  } },
+  { name: "Empfehlungen Priorität 5: Backup überfällig nach Tagen, nach Besuchen oder ohne Backup", lauf() {
+    const d = empfehlungsBasis();
+    d.backup = { faellig: true, hatteBackup: true, tageSeit: 35, besucheSeit: 1, tageGrenze: 30, besucheGrenze: 3 };
+    let e = empfehlungenErmitteln(d);
+    gleich(e.length, 1);
+    gleich(e[0].prioritaet, 5);
+    gleich(e[0].code, "backup");
+    gleich(e[0].text.includes("Das letzte Backup ist 35 Tage alt.") && e[0].text.includes("„Mehr“"), true);
+    d.backup = { faellig: true, hatteBackup: true, tageSeit: 4, besucheSeit: 3, tageGrenze: 30, besucheGrenze: 3 };
+    e = empfehlungenErmitteln(d);
+    gleich(e[0].text.includes("Seit dem letzten Backup gab es 3 Besuche."), true);
+    d.backup = { faellig: true, hatteBackup: false, tageSeit: 45, besucheSeit: 3, tageGrenze: 30, besucheGrenze: 3 };
+    e = empfehlungenErmitteln(d);
+    gleich(e[0].text.includes("Noch kein Backup erstellt.") && e[0].text.includes("Der erste Besuch ist 45 Tage her.") && e[0].text.includes("Du hast schon 3 Besuche gespeichert."), true);
+    d.backup.faellig = false;
+    gleich(empfehlungenErmitteln(d), []);
+  } },
+  { name: "Empfehlungen: Reihenfolge nach Priorität, bei Gleichstand nach Dringlichkeit; Top-3 sind die ersten drei", lauf() {
+    const d = empfehlungsBasis();
+    d.produkte.push({ id: 12, name: "Lakritz", mindestbestand: 0, mhd_grob: "2026-12-25", aktiv: true });
+    d.faecher.push({ nummer: 2, produkt_id: 12, bestand_aktuell: 5, kapazitaet: 10 });
+    d.faecher[0].bestand_aktuell = 0;       // Fach 1: Mindestbestand 3 → Dringlichkeit 3
+    d.produkte.push({ id: 13, name: "Schoko", mindestbestand: 3, mhd_grob: null, aktiv: true });
+    d.faecher.push({ nummer: 3, produkt_id: 13, bestand_aktuell: 2, kapazitaet: 10 });   // Dringlichkeit 1
+    d.letzteKasse = { differenz: 5, erwartet: 10 };
+    d.backup = { faellig: true, hatteBackup: true, tageSeit: 31, besucheSeit: 0, tageGrenze: 30, besucheGrenze: 3 };
+    const e = empfehlungenErmitteln(d);
+    gleich(e.map((x) => x.prioritaet), [1, 2, 2, 3, 5]);
+    gleich(e.slice(0, 3).map((x) => x.code), ["mhd", "bestand", "bestand"]);
+    gleich(e[1].text.includes("Fach 1") && e[2].text.includes("Fach 3"), true);
+    gleich(e[3].code, "kassendifferenz");
+    gleich(e[4].code, "backup");
+  } },
+  { name: "Empfehlungen: gleiche Priorität und Dringlichkeit → alphabetisch nach Text (Fach 1 vor Fach 2)", lauf() {
+    const d = empfehlungsBasis();
+    d.produkte.push({ id: 12, name: "Schoko", mindestbestand: 3, mhd_grob: null, aktiv: true });
+    d.faecher[0].bestand_aktuell = 0;
+    d.faecher.push({ nummer: 2, produkt_id: 12, bestand_aktuell: 0, kapazitaet: 10 });
+    const e = empfehlungenErmitteln(d);
+    gleich(e.length, 2);
+    gleich(e[0].text.includes("Fach 1") && e[1].text.includes("Fach 2"), true);
   } }
 ];

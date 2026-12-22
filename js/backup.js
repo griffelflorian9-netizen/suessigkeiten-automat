@@ -138,6 +138,53 @@ async function backupSpeichern(dateiname, text) {
   return "heruntergeladen";
 }
 
+// ---------- Backup-Erinnerung (Schritt 26) ----------
+
+// Prüft, ob die Backup-Erinnerung im Cockpit fällig ist.
+// Regeln: Das letzte Backup ist älter als tageGrenze Tage ODER es gibt mindestens besucheGrenze
+// abgeschlossene Besuche seit dem letzten Backup. Ohne Backup zählen alle abgeschlossenen Besuche;
+// die Tage laufen ab dem ersten Besuch. Entwürfe und stornierte Besuche zählen nicht.
+// Ergebnis: { faellig, hatteBackup, tageSeit, besucheSeit, tageGrenze, besucheGrenze }.
+function backupErinnerungPruefen(besuche, letztesBackupDatum, heuteIso, tageGrenze, besucheGrenze) {
+  const tage = typeof tageGrenze === "number" && tageGrenze > 0 ? tageGrenze : 30;
+  const anzahl = typeof besucheGrenze === "number" && besucheGrenze > 0 ? besucheGrenze : 3;
+  const abgeschlossen = (besuche || []).filter((b) => b && b.status === "abgeschlossen");
+  const hatteBackup = !!letztesBackupDatum;
+
+  let tageSeit = null;
+  let besucheSeit = 0;
+  if (hatteBackup) {
+    const backupTag = String(letztesBackupDatum).slice(0, 10);
+    try {
+      tageSeit = tageZwischen(backupTag, heuteIso);
+    } catch (fehler) {
+      tageSeit = null;
+    }
+    besucheSeit = abgeschlossen.filter((b) => String(b.datum_zeit || "") > String(letztesBackupDatum)).length;
+  } else {
+    besucheSeit = abgeschlossen.length;
+    const zeiten = abgeschlossen.map((b) => new Date(b.datum_zeit).getTime()).filter((t) => !isNaN(t));
+    if (zeiten.length > 0) {
+      const ersterTag = datumAlsIso(new Date(Math.min(...zeiten)));
+      try {
+        tageSeit = tageZwischen(ersterTag, heuteIso);
+      } catch (fehler) {
+        tageSeit = null;
+      }
+    }
+  }
+
+  const faellig = (tageSeit !== null && tageSeit > tage) || besucheSeit >= anzahl;
+  return {
+    faellig: faellig,
+    hatteBackup: hatteBackup,
+    tageSeit: tageSeit,
+    besucheSeit: besucheSeit,
+    tageGrenze: tage,
+    besucheGrenze: anzahl
+  };
+}
+
 // ---------- Import (Schritt 24) ----------
 
 // Liest und prüft den Text einer Backup-Datei. Wirft einen Fehler mit deutschem Text, wenn sie nicht passt.

@@ -189,6 +189,161 @@ function pruefeMhd(produktName, mhdIso, heuteIso) {
   return [];
 }
 
+// ---------- Top-3-Handlungsempfehlungen (Cockpit, Spezifikation 9.8) ----------
+
+const EMPFEHLUNG_REICHWEITE_TAGE = 5;        // Reichweite unter 5 Tagen: Empfehlung
+const EMPFEHLUNG_LADENHUETER_WOCHEN = 3;     // 3 Wochen unter Durchschnitt: Ladenhüter-Tendenz
+const EMPFEHLUNG_LADENHUETER_ANTEIL = 0.5;   // weniger als die Hälfte des Durchschnitts
+
+function empfehlungBauen(prioritaet, dringlichkeit, code, text, ziel) {
+  return { prioritaet: prioritaet, dringlichkeit: dringlichkeit, code: code, text: text, ziel: ziel };
+}
+
+// Tage mit Einzahl oder Mehrzahl, z. B. "1 Tag", "2,5 Tage".
+function empfehlungTageText(tage) {
+  const gerundet = Math.round(tage * 10) / 10;
+  return pruefZahl(tage) + (gerundet === 1 ? " Tag" : " Tage");
+}
+
+// Handlungsempfehlungen für das Cockpit, sortiert nach Priorität (1 zuerst),
+// bei Gleichstand nach Dringlichkeit (größer zuerst), dann nach Text.
+// Die Oberfläche zeigt die ersten drei. Prioritäten:
+//   1 MHD läuft in weniger als 14 Tagen ab oder ist abgelaufen
+//   2 Bestand unter Mindestbestand oder Reichweite unter 5 Tagen
+//   3 Kassendifferenz außerhalb der Toleranz
+//   4 Produkt seit 3 Wochen unter Durchschnitt (Ladenhüter-Tendenz)
+//   5 Backup überfällig
+// Eingabe "d": { heute, faecher, produkte, zeilen (Besuchszeilen abgeschlossener Besuche),
+//   letzteKasse: { differenz, erwartet } oder null, toleranzProzent, toleranzEuro,
+//   backup: { faellig, hatteBackup, tageSeit, besucheSeit, tageGrenze, besucheGrenze } }
+function empfehlungenErmitteln(d) {
+  const heute = d.heute;
+  const faecher = (d.faecher || []).slice().sort((a, b) => a.nummer - b.nummer);
+  const produkte = d.produkte || [];
+  const zeilen = d.zeilen || [];
+  const produktNachId = {};
+  produkte.forEach((p) => { produktNachId[p.id] = p; });
+  const alle = [];
+
+  const faecherNachProdukt = {};
+  faecher.forEach((f) => {
+    if (f.produkt_id === null || f.produkt_id === undefined || !produktNachId[f.produkt_id]) return;
+    if (!faecherNachProdukt[f.produkt_id]) faecherNachProdukt[f.produkt_id] = [];
+    faecherNachProdukt[f.produkt_id].push(f.nummer);
+  });
+
+  // ----- Priorität 1: MHD läuft in weniger als 14 Tagen ab oder ist abgelaufen -----
+  produkte.filter((p) => p.name !== "__TEST__").forEach((p) => {
+    const fachNummern = faecherNachProdukt[p.id] || [];
+    if (fachNummern.length === 0 && p.aktiv === false) return;
+    const meldungen = pruefeMhd(p.name, p.mhd_grob, heute);
+    if (meldungen.length === 0) return;
+    const tage = tageZwischen(heute, p.mhd_grob);
+    const fachText = fachNummern.length > 0
+      ? " (Fach " + fachNummern.join(", ") + ")"
+      : " (nicht im Automaten)";
+    alle.push(empfehlungBauen(1, -tage, "mhd", meldungen[0].text + fachText, "#produkte"));
+  });
+
+  // ----- Priorität 2: Bestand unter Mindestbestand oder Reichweite unter 5 Tagen -----
+  const tempoNachProdukt = {};
+  faecher.forEach((fach) => {
+    const p = produktNachId[fach.produkt_id];
+    if (!p || p.name === "__TEST__") return;
+    if (!(p.id in tempoNachProdukt)) {
+      tempoNachProdukt[p.id] = verkaufstempoProTag(zeilen, p.id, heute, 28);
+    }
+    const tempo = tempoNachProdukt[p.id];
+    const bestand = fach.bestand_aktuell;
+    const mindest = p.mindestbestand || 0;
+    const unterMindest = mindest > 0 && bestand < mindest;
+    const reichweite = tempo !== null && tempo > 0 ? bestand / tempo : null;
+    const knappReichweite = reichweite !== null && reichweite < EMPFEHLUNG_REICHWEITE_TAGE;
+    if (!unterMindest && !knappReichweite) return;
+
+    let text = "Fach " + fach.nummer + " („" + p.name + "“): ";
+    if (unterMindest && knappReichweite) {
+      text += "Nur noch " + bestand + " Stück im Fach (Mindestbestand " + mindest + "). " +
+        "Bei diesem Verkaufstempo reicht der Bestand noch ca. " + empfehlungTageText(reichweite) + ".";
+    } else if (unterMindest) {
+      text += "Nur noch " + bestand + " Stück im Fach, der Mindestbestand ist " + mindest + ".";
+    } else {
+      text += "Der Bestand (" + bestand + " Stück) reicht bei diesem Verkaufstempo noch ca. " +
+        empfehlungTageText(reichweite) + ".";
+    }
+    const dringlichkeit = (unterMindest ? mindest - bestand : 0) +
+      (knappReichweite ? EMPFEHLUNG_REICHWEITE_TAGE - reichweite : 0);
+    alle.push(empfehlungBauen(2, dringlichkeit, "bestand", text, "#besuch"));
+  });
+
+  // ----- Priorität 3: Kassendifferenz außerhalb der Toleranz -----
+  const kasse = d.letzteKasse;
+  if (kasse && typeof kasse.differenz === "number" && typeof kasse.erwartet === "number" &&
+      kassendifferenzAuffaellig(kasse.differenz, kasse.erwartet, d.toleranzProzent, d.toleranzEuro)) {
+    const grenze = kassentoleranzGrenze(kasse.erwartet, d.toleranzProzent, d.toleranzEuro);
+    alle.push(empfehlungBauen(3, Math.abs(kasse.differenz) - grenze, "kassendifferenz",
+      "Die Kassendifferenz beim letzten Besuch beträgt " + (kasse.differenz > 0 ? "+" : "−") +
+      pruefEuro(Math.abs(kasse.differenz)) + " und ist größer als die Toleranz (" + pruefEuro(grenze) +
+      "). Zähle das Geld beim nächsten Besuch noch einmal.", "#protokoll"));
+  }
+
+  // ----- Priorität 4: Produkt seit 3 Wochen unter Durchschnitt (Ladenhüter-Tendenz) -----
+  const imFach = {};
+  faecher.forEach((f) => {
+    if (f.produkt_id !== null && f.produkt_id !== undefined) imFach[f.produkt_id] = true;
+  });
+  const vonTag = tagNummerZuDatum(tagNummer(heute) - (EMPFEHLUNG_LADENHUETER_WOCHEN * 7 - 1));
+  const kandidaten = produkte
+    .filter((p) => p.name !== "__TEST__" && p.aktiv !== false)
+    .map((p) => ({ produkt: p, stueck: verkaufStueckImZeitraum(zeilen, p.id, vonTag, heute) }))
+    .filter((k) => imFach[k.produkt.id] || k.stueck > 0);
+  if (kandidaten.length >= 2) {
+    const durchschnitt = kandidaten.reduce((a, k) => a + k.stueck, 0) / kandidaten.length;
+    if (durchschnitt > 0) {
+      kandidaten.forEach((k) => {
+        if (k.stueck >= EMPFEHLUNG_LADENHUETER_ANTEIL * durchschnitt) return;
+        alle.push(empfehlungBauen(4, durchschnitt - k.stueck, "ladenhueter",
+          "„" + k.produkt.name + "“ läuft schlecht: In den letzten 3 Wochen nur " + pruefZahl(k.stueck) +
+          " Stück verkauft, weniger als die Hälfte des Durchschnitts (" + pruefZahl(durchschnitt) +
+          " Stück). Prüfe, ob ein anderes Produkt besser in die Fächer passt.", "#auswertung"));
+      });
+    }
+  }
+
+  // ----- Priorität 5: Backup überfällig -----
+  const backup = d.backup;
+  if (backup && backup.faellig) {
+    const teile = [];
+    if (backup.hatteBackup) {
+      if (backup.tageSeit !== null && backup.tageSeit > backup.tageGrenze) {
+        teile.push("Das letzte Backup ist " + backup.tageSeit + " Tage alt.");
+      }
+      if (backup.besucheSeit >= backup.besucheGrenze) {
+        teile.push("Seit dem letzten Backup " +
+          (backup.besucheSeit === 1 ? "gab es 1 Besuch." : "gab es " + backup.besucheSeit + " Besuche."));
+      }
+    } else {
+      teile.push("Noch kein Backup erstellt.");
+      if (backup.tageSeit !== null && backup.tageSeit > backup.tageGrenze) {
+        teile.push("Der erste Besuch ist " + backup.tageSeit + " Tage her.");
+      }
+      if (backup.besucheSeit >= backup.besucheGrenze) {
+        teile.push("Du hast schon " + backup.besucheSeit + " Besuche gespeichert.");
+      }
+    }
+    alle.push(empfehlungBauen(5, backup.tageSeit !== null ? backup.tageSeit : backup.besucheSeit * 10, "backup",
+      "Backup überfällig: " + teile.join(" ") + " Erstelle jetzt ein Backup unter „Mehr“ → „Einstellungen“.",
+      "#einstellungen"));
+  }
+
+  alle.sort((a, b) => {
+    if (a.prioritaet !== b.prioritaet) return a.prioritaet - b.prioritaet;
+    if (a.dringlichkeit !== b.dringlichkeit) return b.dringlichkeit - a.dringlichkeit;
+    return a.text.localeCompare(b.text, "de");
+  });
+  return alle;
+}
+
 // Alles zusammen für einen Besuch. "d" hat diese Felder:
 //   besuchZeitMs, jetztMs, besuchTag, vorigerTag (oder null), heute
 //   kasse: { differenz, erwartet, toleranzProzent, toleranzEuro }
