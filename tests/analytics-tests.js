@@ -1038,5 +1038,78 @@ const ANALYTICS_TESTS = [
     gleich(kurz.faecher[1].genugDaten, false);
     gleich(kurz.faecher[1].austausch, false);
     gleich(kurz.austausch, []);
+  } },
+  { name: "Saison: Verkauf pro Monat der letzten 12 Monate, Index = Monat / Jahresdurchschnitt; unter 365 Tagen Hinweis (kein Index)", lauf() {
+    const produkte = [
+      { id: 1, name: "Gummibärchen" },
+      { id: 2, name: "Lakritz" },
+      { id: 3, name: "__TEST__" }
+    ];
+    const monatsEnde = ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30",
+      "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31"];
+    const monatsWerte = [20, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0];
+    const zeilen = monatsEnde.map((bis, i) => {
+      const davor = new Date(Date.UTC(2026, i, 0));
+      const von = davor.getUTCFullYear() + "-" + String(davor.getUTCMonth() + 1).padStart(2, "0") + "-" + String(davor.getUTCDate()).padStart(2, "0");
+      return { produkt_id: 1, verkauf_berechnet: monatsWerte[i], umsatz_berechnet: 0, zeitraum_von: von, zeitraum_bis: bis };
+    });
+    zeilen.push({ produkt_id: 2, verkauf_berechnet: 5, umsatz_berechnet: 0, zeitraum_von: "2026-12-01", zeitraum_bis: "2026-12-31" });
+    const s = saisonAnalyse(zeilen, produkte, "2026-12-31");
+    gleich(s.genugDaten, true);
+    gleich(s.fenster.von, "2026-01-01");
+    gleich(s.fenster.bis, "2026-12-31");
+    gleich(s.produkte.map((p) => p.name), ["Gummibärchen", "Lakritz"]);
+    const g = s.produkte[0];
+    gleich(g.genugDaten, true);
+    gleich(g.datentage, 365);
+    gleich(g.gesamt, 120);
+    gleich(g.durchschnittProMonat, 10);
+    gleich(g.monate.length, 12);
+    gleich(g.monate[0].monat, 1);
+    gleich(g.monate[0].jahr, 2026);
+    gleich(g.monate[0].verkauf, 20);
+    gleich(g.monate[0].index, 2);
+    gleich(g.monate[1].verkauf, 10);
+    gleich(g.monate[1].index, 1);
+    gleich(g.monate[11].monat, 12);
+    gleich(g.monate[11].verkauf, 0);
+    gleich(g.monate[11].index, 0);
+    const l = s.produkte[1];
+    gleich(l.genugDaten, false);
+    gleich(l.datentage, 30);
+    gleich(l.fehlendeTage, 335);
+    gleich(l.monate, []);
+    gleich(l.durchschnittProMonat, null);
+  } },
+  { name: "Heatmap Wochen: Zeilen Mo–So, Spalten KW 50–52; 14 Stück in 7 Tagen = 2 pro Tag; 21.12.2026 liegt in KW 52", lauf() {
+    const zeilen = [{ produkt_id: 1, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
+    const h = heatmapErmitteln(zeilen, "2026-12-22", "woche", 3);
+    gleich(h.art, "woche");
+    gleich(h.wochentage, ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]);
+    gleich(h.spalten.map((s) => s.label), ["KW 50", "KW 51", "KW 52"]);
+    gleich(h.spalten[0].werte, [0, 0, 0, 0, 0, 0, 0]);
+    gleich(h.spalten[1].werte, [0, 2, 2, 2, 2, 2, 2]);
+    gleich(h.spalten[2].werte, [2, 0, 0, 0, 0, 0, 0]);
+    gleich(h.spalten[1].titel, "Woche 14.12.2026 – 20.12.2026");
+    gleich(h.maxWert, 2);
+    gleich(h.gesamt, 14);
+  } },
+  { name: "Heatmap Monate: Spalten Nov 26 und Dez 26; Zellen sind Summen je Wochentag im Monat", lauf() {
+    const zeilen = [
+      { produkt_id: 1, verkauf_berechnet: 7, zeitraum_von: "2026-11-01", zeitraum_bis: "2026-11-08" },
+      { produkt_id: 2, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }
+    ];
+    const h = heatmapErmitteln(zeilen, "2026-12-22", "monat", 2);
+    gleich(h.art, "monat");
+    gleich(h.spalten.map((s) => s.label), ["Nov 26", "Dez 26"]);
+    gleich(h.spalten[0].titel, "November 2026");
+    gleich(h.spalten[0].werte, [1, 1, 1, 1, 1, 1, 1]);
+    gleich(h.spalten[1].werte, [2, 2, 2, 2, 2, 2, 2]);
+    gleich(h.maxWert, 2);
+    gleich(h.gesamt, 21);
+    const leer = heatmapErmitteln([], "2026-12-22", "woche", 2);
+    gleich(leer.spalten.length, 2);
+    gleich(leer.maxWert, 0);
+    gleich(leer.gesamt, 0);
   } }
 ];

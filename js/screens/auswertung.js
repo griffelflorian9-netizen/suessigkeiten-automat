@@ -5,6 +5,7 @@
 let auswertungZeichenNr = 0;
 let auswertungArt = "woche";
 let auswertungTag = null;     // Tag im gewählten Zeitraum; null = heute
+let auswertungHeatmapArt = "woche";   // Spalten der Heatmap: "woche" oder "monat"
 
 const AUSWERTUNG_MONATE = [
   "Januar", "Februar", "März", "April", "Mai", "Juni",
@@ -17,6 +18,7 @@ bildschirmRegistrieren("auswertung", {
   zeichnen: function (platz) {
     auswertungArt = "woche";
     auswertungTag = null;
+    auswertungHeatmapArt = "woche";
     const meineNr = ++auswertungZeichenNr;
     auswertungZeigen(platz, meineNr);
   }
@@ -101,6 +103,113 @@ function auswertungAbcKarteBauen(abc, vorhanden) {
   });
   karte.appendChild(liste);
   karte.appendChild(elementBauen("p", "klein", "Produkte mit Rohgewinn 0 oder Verlust zählen als C."));
+  return karte;
+}
+
+// Karte "Saison-Auswertung" (Schritt 33, Spezifikation 9.6). saison ist das Ergebnis von saisonAnalyse.
+function auswertungSaisonKarteBauen(saison) {
+  const karte = elementBauen("section", "karte saison-karte");
+  karte.appendChild(elementBauen("h2", "", "Saison-Auswertung"));
+  karte.appendChild(elementBauen("p", "klein",
+    "Verkauf pro Monat je Produkt in den letzten 12 Monaten. Index = Verkauf dieses Monats geteilt durch den " +
+    "Jahresdurchschnitt pro Monat. Über 1 heißt: mehr als üblich. Unter 1 heißt: weniger als üblich. " +
+    "Sinnvoll erst ab 12 Monaten Daten."));
+  if (!saison.produkte || saison.produkte.length === 0) {
+    karte.appendChild(elementBauen("p", "hinweis", "Noch keine Verkaufsdaten für die Saison-Auswertung."));
+    return karte;
+  }
+  if (!saison.genugDaten) {
+    karte.appendChild(elementBauen("p", "hinweis",
+      "Für die Saison-Auswertung sind mindestens 12 Monate Daten nötig. Für keines deiner Produkte liegen so " +
+      "viele Daten vor. Deshalb gibt es noch keinen Index."));
+  }
+  saison.produkte.forEach((p) => {
+    const block = elementBauen("div", "saison-produkt");
+    block.appendChild(elementBauen("h3", "saison-name", p.name));
+    if (!p.genugDaten) {
+      block.appendChild(elementBauen("p", "klein",
+        "Erst " + p.datentage + (p.datentage === 1 ? " Tag" : " Tage") + " Daten. Für die Saison-Auswertung fehlen noch " +
+        p.fehlendeTage + (p.fehlendeTage === 1 ? " Tag" : " Tage") + " (mindestens 12 Monate)."));
+    } else {
+      block.appendChild(elementBauen("p", "klein",
+        "Jahresdurchschnitt pro Monat: " + stueckFeinText(p.durchschnittProMonat) +
+        " · Verkauf der letzten 12 Monate: " + stueckFeinText(p.gesamt)));
+      const liste = elementBauen("ul", "saison-liste");
+      p.monate.forEach((m) => {
+        const klasse = m.index === null ? "" : m.index > 1 ? " saison-hoch" : m.index < 1 ? " saison-tief" : "";
+        const eintrag = elementBauen("li", "saison-eintrag" + klasse);
+        eintrag.appendChild(elementBauen("span", "saison-monat", AUSWERTUNG_MONATE[m.monat - 1] + " " + m.jahr));
+        eintrag.appendChild(elementBauen("span", "saison-wert", stueckFeinText(m.verkauf)));
+        eintrag.appendChild(elementBauen("span", "saison-index", m.index === null ? "Index n. v." : "Index " + indexText(m.index)));
+        liste.appendChild(eintrag);
+      });
+      block.appendChild(liste);
+    }
+    karte.appendChild(block);
+  });
+  karte.appendChild(elementBauen("p", "klein",
+    "Der Index ist ein Anhaltspunkt. Kleine Datenmengen und die gleichmäßige Verteilung des Verkaufs auf die " +
+    "Tage zwischen zwei Besuchen machen die Werte ungenau."));
+  return karte;
+}
+
+// Karte "Heatmap" (Schritt 33, Spezifikation 9.6). heatmap ist das Ergebnis von heatmapErmitteln.
+function auswertungHeatmapKarteBauen(heatmap) {
+  const karte = elementBauen("section", "karte heatmap-karte");
+  karte.appendChild(elementBauen("h2", "", "Heatmap: Verkauf nach Wochentag"));
+  karte.appendChild(elementBauen("p", "klein",
+    "Geschätzter Verkauf je Wochentag. Zeilen sind Wochentage, Spalten sind Kalenderwochen oder Monate. " +
+    "Je dunkler die Farbe, desto mehr wurde geschätzt verkauft."));
+
+  const wahl = elementBauen("div", "auswahl-reihe");
+  [["woche", "Kalenderwochen"], ["monat", "Monate"]].forEach((eintrag) => {
+    const aktiv = eintrag[0] === heatmap.art;
+    const knopf = elementBauen("button", "auswahl-knopf" + (aktiv ? " aktiv" : ""), eintrag[1]);
+    knopf.type = "button";
+    knopf.setAttribute("aria-pressed", aktiv ? "true" : "false");
+    knopf.addEventListener("click", () => {
+      if (aktuellerBildschirm !== "auswertung") return;
+      auswertungHeatmapArt = eintrag[0];
+      auswertungNeuZeichnen();
+    });
+    wahl.appendChild(knopf);
+  });
+  karte.appendChild(wahl);
+
+  karte.appendChild(elementBauen("p", "heatmap-hinweis",
+    "Wichtig: Der Verkauf wird gleichmäßig auf die Tage zwischen zwei Besuchen verteilt. Wochentagsmuster sind " +
+    "deshalb nur eine Schätzung und keine echten Verkaufszahlen pro Tag."));
+
+  if (!heatmap.spalten || heatmap.spalten.length === 0 || heatmap.gesamt === 0) {
+    karte.appendChild(elementBauen("p", "hinweis",
+      "Keine Verkäufe in den letzten 12 " + (heatmap.art === "woche" ? "Kalenderwochen" : "Monaten") + "."));
+    return karte;
+  }
+
+  const scroll = elementBauen("div", "heatmap-scroll");
+  const raster = elementBauen("div", "heatmap-raster");
+  raster.style.gridTemplateColumns = "2.2rem repeat(" + heatmap.spalten.length + ", minmax(2.3rem, 1fr))";
+  raster.appendChild(elementBauen("div", "heatmap-ecke"));
+  heatmap.spalten.forEach((sp) => {
+    const kopf = elementBauen("div", "heatmap-spaltenkopf", sp.label);
+    kopf.title = sp.titel;
+    raster.appendChild(kopf);
+  });
+  heatmap.wochentage.forEach((wt, wd) => {
+    raster.appendChild(elementBauen("div", "heatmap-tag", wt));
+    heatmap.spalten.forEach((sp) => {
+      const wert = sp.werte[wd];
+      const stufe = wert <= 0 || heatmap.maxWert <= 0 ? 0
+        : Math.max(1, Math.min(4, Math.ceil((wert / heatmap.maxWert) * 4)));
+      const zelle = elementBauen("div", "heatmap-zelle heatmap-stufe-" + stufe);
+      zelle.title = wt + ": " + stueckFeinText(wert) + " (geschätzt)";
+      zelle.setAttribute("aria-label", wt + " " + sp.titel + ": " + stueckFeinText(wert) + " geschätzt");
+      raster.appendChild(zelle);
+    });
+  });
+  scroll.appendChild(raster);
+  karte.appendChild(scroll);
+  karte.appendChild(elementBauen("p", "klein", "Farbe: 0 = kein Verkauf. Dunkler heißt: mehr geschätzter Verkauf."));
   return karte;
 }
 
@@ -300,6 +409,8 @@ async function auswertungZeigen(platz, meineNr) {
   // Stichtag für das Verkaufstempo: heute, wenn der Zeitraum heute enthält, sonst das Ende des Zeitraums.
   const tempoTag = (heute >= zeitraum.von && heute <= zeitraum.bis) ? heute : zeitraum.bis;
   const fachTempos = fachReichweiten(zeilen, produkte, faecher, tempoTag, 28);
+  const saison = saisonAnalyse(zeilen, produkte, heute);
+  const heatmap = heatmapErmitteln(zeilen, heute, auswertungHeatmapArt, 12);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
   const einheit = auswertungArt === "woche" ? "Woche" : auswertungArt === "monat" ? "Monat" : "Jahr";
@@ -445,6 +556,10 @@ async function auswertungZeigen(platz, meineNr) {
 
   // ----- Verkaufstempo und Reichweite (Schritt 29) -----
   platz.appendChild(auswertungReichweiteKarteBauen(fachTempos, tempoTag));
+
+  // ----- Saison-Auswertung und Heatmap (Schritt 33) -----
+  platz.appendChild(auswertungSaisonKarteBauen(saison));
+  platz.appendChild(auswertungHeatmapKarteBauen(heatmap));
 
   // ----- Warnungen (Mindestbestand und MHD) -----
   platz.appendChild(warnungsKarteBauen("Warnungen: Mindestbestand und MHD", meldungen, ""));

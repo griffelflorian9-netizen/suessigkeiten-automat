@@ -59,6 +59,13 @@ function stueckFeinText(zahl) {
   return stueckFeinFormat.format(zahl) + " Stück";
 }
 
+// Index mit genau zwei Nachkommastellen, z. B. 1.25 -> "1,25"
+const indexFormat = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function indexText(zahl) {
+  return indexFormat.format(zahl);
+}
+
 // Tage mit bis zu einer Nachkommastelle, z. B. 2.5 -> "2,5 Tage", 1 -> "1 Tag"
 const tageKurzFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 

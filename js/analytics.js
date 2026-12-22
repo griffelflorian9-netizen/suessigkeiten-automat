@@ -1010,6 +1010,196 @@ function fachanalyseErmitteln(zeilen, faecher, produkte, belegungen, heuteIso) {
   return { faecher: liste, durchschnittProWoche: durchschnitt, anzahlMitWert: mitWert.length, austausch: austausch };
 }
 
+// ---------- Saison und Heatmap (Spezifikation 9.6) ----------
+
+const SAISON_MINDESTTAGE = 365;        // mindestens 12 Monate Daten
+const HEATMAP_WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const HEATMAP_MONATE_KURZ = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const HEATMAP_MONATE_LANG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+// Kleines Datum "JJJJ-MM-TT" als "TT.MM.JJJJ" (ohne format.js, damit analytics.js rein bleibt).
+function tagDeutsch(tagIso) {
+  const teile = String(tagIso).split("-");
+  return teile.length === 3 ? teile[2] + "." + teile[1] + "." + teile[0] : String(tagIso);
+}
+
+// Geschätzter Verkauf pro Tag: Der Verkauf jeder Besuchszeile wird gleichmäßig auf die Tage ihres Zeitraums
+// verteilt (Spezifikation 9.2). Ergebnis: Objekt { "JJJJ-MM-TT": Stückzahl }.
+// Optional nur für ein Produkt (produktId) oder für alle Produkte (produktId null/weglassen).
+function tagesVerkaeufeErmitteln(zeilen, produktId) {
+  const proTag = {};
+  for (const z of zeilen || []) {
+    if (!z || !z.zeitraum_von || !z.zeitraum_bis) continue;
+    if (produktId !== undefined && produktId !== null && z.produkt_id !== produktId) continue;
+    const menge = z.verkauf_berechnet;
+    if (typeof menge !== "number" || !isFinite(menge) || menge === 0) continue;
+    let tage;
+    try {
+      tage = tageDesZeitraums(z.zeitraum_von, z.zeitraum_bis);
+    } catch (fehler) {
+      continue;
+    }
+    const anteil = menge / tage.length;
+    for (const tag of tage) proTag[tag] = (proTag[tag] || 0) + anteil;
+  }
+  return proTag;
+}
+
+// Erster Tag mit Daten in einer Liste von Besuchszeilen (oder null).
+function fruehesterZeilentag(zeilen) {
+  let fruehester = null;
+  for (const z of zeilen || []) {
+    if (!z || !z.zeitraum_von || !z.zeitraum_bis) continue;
+    let tage;
+    try {
+      tage = tageDesZeitraums(z.zeitraum_von, z.zeitraum_bis);
+    } catch (fehler) {
+      continue;
+    }
+    if (fruehester === null || tage[0] < fruehester) fruehester = tage[0];
+  }
+  return fruehester;
+}
+
+// ISO-Kalenderwoche (1 bis 53) eines Tages.
+function isoKalenderwoche(tagIso) {
+  const nr = tagNummer(tagIso);
+  const wochentag = new Date(nr * 86400000).getUTCDay();
+  const versatz = (wochentag + 6) % 7;              // Montag = 0 ... Sonntag = 6
+  const donnerstag = nr + (3 - versatz);
+  const jahr = new Date(donnerstag * 86400000).getUTCFullYear();
+  const ersterJanuar = tagNummer(jahr + "-01-01");
+  return Math.floor((donnerstag - ersterJanuar) / 7) + 1;
+}
+
+// Saison-Auswertung (Spezifikation 9.6): Verkauf pro Monat und Produkt in den letzten 12 Kalendermonaten
+// (einschließlich des Monats von heute). Index = Monatsverkauf geteilt durch den Jahresdurchschnitt pro Monat
+// (Gesamtverkauf der 12 Monate / 12), auf 2 Stellen gerundet. Ist der Durchschnitt 0, ist der Index null.
+// Sinnvoll erst ab 12 Monaten Daten: Dafür müssen zwischen erstem Tag mit Daten und heute (beide mitgezählt)
+// mindestens 365 Tage liegen. Sonst bleibt der Index leer (genugDaten false, fehlendeTage).
+// Produkte ohne Daten werden nicht aufgeführt. Produkte mit "__TEST__" werden ignoriert.
+// Ergebnis: { produkte: [...], genugDaten, fenster: { von, bis } }
+function saisonAnalyse(zeilen, produkte, heuteIso) {
+  const jahrHeute = Number(heuteIso.slice(0, 4));
+  const monatHeute = Number(heuteIso.slice(5, 7));
+  const monateFenster = [];
+  for (let i = 11; i >= 0; i--) {
+    const gesamt = jahrHeute * 12 + (monatHeute - 1) - i;
+    const jahr = Math.floor(gesamt / 12);
+    const monat = (gesamt % 12) + 1;
+    const von = jahr + "-" + String(monat).padStart(2, "0") + "-01";
+    const letzterTag = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+    const bis = jahr + "-" + String(monat).padStart(2, "0") + "-" + String(letzterTag).padStart(2, "0");
+    monateFenster.push({ jahr: jahr, monat: monat, von: von, bis: bis });
+  }
+  const liste = [];
+  (produkte || []).slice()
+    .filter((p) => p && p.name !== "__TEST__")
+    .sort((a, b) => a.name.localeCompare(b.name, "de"))
+    .forEach((p) => {
+      const eigeneZeilen = (zeilen || []).filter((z) => z && z.produkt_id === p.id);
+      const fruehester = fruehesterZeilentag(eigeneZeilen);
+      if (fruehester === null) return;
+      const datentage = tageZwischen(fruehester, heuteIso) + 1;
+      const genugDaten = datentage >= SAISON_MINDESTTAGE;
+      if (!genugDaten) {
+        liste.push({
+          produktId: p.id, name: p.name, genugDaten: false, datentage: datentage,
+          fehlendeTage: SAISON_MINDESTTAGE - datentage, monate: [], durchschnittProMonat: null, gesamt: null
+        });
+        return;
+      }
+      const proTag = tagesVerkaeufeErmitteln(eigeneZeilen, p.id);
+      let gesamt = 0;
+      const monatswerte = monateFenster.map((m) => {
+        let summe = 0;
+        for (let nr = tagNummer(m.von); nr <= tagNummer(m.bis); nr++) {
+          const tag = tagNummerZuDatum(nr);
+          if (proTag[tag]) summe += proTag[tag];
+        }
+        gesamt += summe;
+        return { jahr: m.jahr, monat: m.monat, verkauf: summe, index: null };
+      });
+      const durchschnitt = gesamt / 12;
+      monatswerte.forEach((m) => {
+        m.index = durchschnitt > 0 ? aufStellenRunden(m.verkauf / durchschnitt, 2) : null;
+        m.verkauf = aufStellenRunden(m.verkauf, 2);
+      });
+      liste.push({
+        produktId: p.id, name: p.name, genugDaten: true, datentage: datentage, fehlendeTage: 0,
+        monate: monatswerte, durchschnittProMonat: aufStellenRunden(durchschnitt, 2), gesamt: aufStellenRunden(gesamt, 2)
+      });
+    });
+  return {
+    produkte: liste,
+    genugDaten: liste.some((p) => p.genugDaten),
+    fenster: { von: monateFenster[0].von, bis: heuteIso }
+  };
+}
+
+// Heatmap (Spezifikation 9.6): Zeilen = Wochentage (Mo bis So), Spalten = Kalenderwochen oder Monate.
+// Wert je Zelle = geschätzter Verkauf (gleichmäßig verteilt, siehe tagesVerkaeufeErmitteln).
+// art "woche": letzte "anzahl" Kalenderwochen (Standard 12), Montag bis Sonntag; Zelle = Verkauf an diesem Tag.
+// art "monat": letzte "anzahl" Kalendermonate (Standard 12); Zelle = Summe des Verkaufs an allen Tagen
+//   dieses Wochentags im Monat.
+// Ergebnis: { art, wochentage, spalten: [{ label, titel, werte: [7 Zahlen] }], maxWert, gesamt }
+function heatmapErmitteln(zeilen, heuteIso, art, anzahl) {
+  const artWahl = art === "monat" ? "monat" : "woche";
+  const spaltenAnzahl = (typeof anzahl === "number" && Number.isInteger(anzahl) && anzahl > 0) ? anzahl : 12;
+  const proTag = tagesVerkaeufeErmitteln(zeilen);
+  const spalten = [];
+  if (artWahl === "woche") {
+    const dieseWoche = wochenGrenzen(heuteIso);
+    const montagHeute = tagNummer(dieseWoche.von);
+    for (let i = spaltenAnzahl - 1; i >= 0; i--) {
+      const montag = montagHeute - 7 * i;
+      const tage = [];
+      const werte = [];
+      for (let wt = 0; wt < 7; wt++) {
+        const tag = tagNummerZuDatum(montag + wt);
+        tage.push(tag);
+        werte.push(aufStellenRunden(proTag[tag] || 0, 2));
+      }
+      spalten.push({
+        label: "KW " + isoKalenderwoche(tage[0]),
+        titel: "Woche " + tagDeutsch(tage[0]) + " – " + tagDeutsch(tage[6]),
+        werte: werte
+      });
+    }
+  } else {
+    const jahrHeute = Number(heuteIso.slice(0, 4));
+    const monatHeute = Number(heuteIso.slice(5, 7));
+    for (let i = spaltenAnzahl - 1; i >= 0; i--) {
+      const gesamt = jahrHeute * 12 + (monatHeute - 1) - i;
+      const jahr = Math.floor(gesamt / 12);
+      const monat = (gesamt % 12) + 1;
+      const letzterTag = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+      const werte = [0, 0, 0, 0, 0, 0, 0];
+      for (let d = 1; d <= letzterTag; d++) {
+        const tag = jahr + "-" + String(monat).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+        if (!proTag[tag]) continue;
+        const wt = (new Date(tagNummer(tag) * 86400000).getUTCDay() + 6) % 7;
+        werte[wt] += proTag[tag];
+      }
+      spalten.push({
+        label: HEATMAP_MONATE_KURZ[monat - 1] + " " + String(jahr).slice(-2),
+        titel: HEATMAP_MONATE_LANG[monat - 1] + " " + jahr,
+        werte: werte.map((w) => aufStellenRunden(w, 2))
+      });
+    }
+  }
+  let maxWert = 0;
+  let gesamt = 0;
+  spalten.forEach((s) => s.werte.forEach((w) => {
+    if (w > maxWert) maxWert = w;
+    gesamt += w;
+  }));
+  return {
+    art: artWahl, wochentage: HEATMAP_WOCHENTAGE.slice(), spalten: spalten,
+    maxWert: maxWert, gesamt: aufStellenRunden(gesamt, 2)
+  };
+}
+
 // ---------- Summen eines Besuchs (für das Besuchsprotokoll) ----------
 
 // Fasse die Zeilen eines Besuchs zusammen: verkaufte Stück, Umsatz, Auffüllmenge, Schwundmenge.

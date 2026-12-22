@@ -1468,3 +1468,95 @@ textarea.eingabe {
 .vorschlag-box .warnung {
   margin: 8px 0;
 }
+
+/* ---------- Saison-Auswertung und Heatmap (Schritt 33) ---------- */
+.saison-produkt {
+  margin-top: 14px;
+}
+
+.saison-name {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+
+.saison-liste {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.saison-eintrag {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border-bottom: 1px solid #e5e5e5;
+  font-size: 0.95rem;
+}
+
+.saison-monat {
+  font-weight: 600;
+}
+
+.saison-index {
+  min-width: 5.8em;
+  text-align: right;
+}
+
+.saison-hoch .saison-index {
+  color: #1b5e20;
+  font-weight: 700;
+}
+
+.saison-tief .saison-index {
+  color: #8a4b08;
+}
+
+.heatmap-hinweis {
+  padding: 8px 10px;
+  background: #fff7e0;
+  border: 1px solid #eed9a0;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.heatmap-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.heatmap-raster {
+  display: grid;
+  gap: 3px;
+  align-items: center;
+  min-width: max-content;
+}
+
+.heatmap-spaltenkopf,
+.heatmap-ecke {
+  font-size: 0.72rem;
+  color: #555;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.heatmap-tag {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #444;
+  text-align: right;
+  padding-right: 4px;
+}
+
+.heatmap-zelle {
+  height: 1.8rem;
+  min-width: 2.2rem;
+  border-radius: 5px;
+}
+
+.heatmap-stufe-0 { background: #f0f0f0; }
+.heatmap-stufe-1 { background: #d6e6f7; }
+.heatmap-stufe-2 { background: #9cc3e8; }
+.heatmap-stufe-3 { background: #5a97d0; }
+.heatmap-stufe-4 { background: #2c6ba8; }
