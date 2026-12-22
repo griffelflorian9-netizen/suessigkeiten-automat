@@ -51,7 +51,8 @@ const STANDARD_EINSTELLUNGEN = {
   pin_fehlversuche: 0,
   pin_sperre_bis: 0,
   pin_sperrrunden: 0,
-  lager_pruefung_aktiv: true
+  lager_pruefung_aktiv: true,
+  dunkelmodus: false
 };
 
 // Beim Start: Datenbank öffnen, 10 Fächer und Standard-Einstellungen anlegen, falls noch nicht da.

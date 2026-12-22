@@ -280,6 +280,14 @@ function auswertungDiagrammeZeichnen(verlauf, balken) {
   auswertungDiagrammeEntsorgen();
   if (typeof Chart === "undefined") return;
   try {
+    // Farben passend zum Dunkelmodus (Schritt 36): helle Schrift und Linien auf dunklem Grund.
+    const dunkel = typeof dunkelmodusAktiv === "function" && dunkelmodusAktiv();
+    const textFarbe = dunkel ? "#f0e9df" : "#2b2118";
+    const gitterFarbe = dunkel ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.1)";
+    const umsatzFarbe = dunkel ? "#ff8a80" : "#b3261e";
+    const umsatzFlaeche = dunkel ? "rgba(255, 138, 128, 0.18)" : "rgba(179, 38, 30, 0.12)";
+    const gewinnFarbe = dunkel ? "#7bd88f" : "#1f6f3f";
+    const gewinnFlaeche = dunkel ? "rgba(123, 216, 143, 0.18)" : "rgba(31, 111, 63, 0.12)";
     const linienCanvas = document.getElementById("diagramm-verlauf");
     if (linienCanvas) {
       auswertungDiagramme.push(new Chart(linienCanvas, {
@@ -287,17 +295,20 @@ function auswertungDiagrammeZeichnen(verlauf, balken) {
         data: {
           labels: verlauf.labels,
           datasets: [
-            { label: "Umsatz", data: verlauf.umsatz, borderColor: "#b3261e",
-              backgroundColor: "rgba(179, 38, 30, 0.12)", tension: 0.25 },
-            { label: "Rohgewinn", data: verlauf.rohgewinn, borderColor: "#1f6f3f",
-              backgroundColor: "rgba(31, 111, 63, 0.12)", tension: 0.25 }
+            { label: "Umsatz", data: verlauf.umsatz, borderColor: umsatzFarbe,
+              backgroundColor: umsatzFlaeche, tension: 0.25 },
+            { label: "Rohgewinn", data: verlauf.rohgewinn, borderColor: gewinnFarbe,
+              backgroundColor: gewinnFlaeche, tension: 0.25 }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { position: "bottom" } },
-          scales: { y: { beginAtZero: true, ticks: { callback: (wert) => euroText(wert) } } }
+          plugins: { legend: { position: "bottom", labels: { color: textFarbe } } },
+          scales: {
+            x: { ticks: { color: textFarbe }, grid: { color: gitterFarbe } },
+            y: { beginAtZero: true, ticks: { color: textFarbe, callback: (wert) => euroText(wert) }, grid: { color: gitterFarbe } }
+          }
         }
       }));
     }
@@ -308,13 +319,16 @@ function auswertungDiagrammeZeichnen(verlauf, balken) {
         data: {
           labels: balken.map((b) => b.name),
           datasets: [{ label: "Verkaufte Stück", data: balken.map((b) => b.stueck),
-            backgroundColor: "#5a97d0", borderRadius: 4 }]
+            backgroundColor: dunkel ? "#6fb3ec" : "#5a97d0", borderRadius: 4 }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
-          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+          scales: {
+            x: { ticks: { color: textFarbe }, grid: { color: gitterFarbe } },
+            y: { beginAtZero: true, ticks: { color: textFarbe, precision: 0 }, grid: { color: gitterFarbe } }
+          }
         }
       }));
     }

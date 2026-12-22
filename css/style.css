@@ -1573,3 +1573,277 @@ textarea.eingabe {
   width: 100%;
   height: 100%;
 }
+
+/* ---------- Dunkelmodus (Schritt 36) ---------- */
+/* Ist am HTML-Element die Klasse "dunkel" gesetzt, gelten diese Farben. */
+html.dunkel {
+  background: #12100e;
+  color-scheme: dark;
+}
+
+html.dunkel body {
+  background: #12100e;
+  color: #f2e9df;
+}
+
+html.dunkel .kopf {
+  background: #8f1f19;
+}
+
+html.dunkel .sperre {
+  background: #12100e;
+}
+
+html.dunkel .sperre-box h2,
+html.dunkel .karte h2,
+html.dunkel .fach-kopf,
+html.dunkel .kachel-wert,
+html.dunkel .kasse-summe .betrag,
+html.dunkel .auswertung-zeile.auswertung-summe .auswertung-wert,
+html.dunkel .marge-wert,
+html.dunkel .reichweite-ergebnis,
+html.dunkel .naechster-besuch-text,
+html.dunkel .meldung {
+  color: #ff9b91;
+}
+
+html.dunkel .punkt {
+  border-color: #ff9b91;
+}
+
+html.dunkel .punkt.voll {
+  background: #ff9b91;
+}
+
+/* Weiße Flächen werden dunkel. */
+html.dunkel .karte,
+html.dunkel .menuepunkt,
+html.dunkel .produktkarte,
+html.dunkel .fachkarte,
+html.dunkel .protokoll-eintrag,
+html.dunkel .aenderung-eintrag,
+html.dunkel .pruefliste li,
+html.dunkel .zaehlkarte {
+  background: #24201b;
+  border-color: #4a4038;
+  color: #f2e9df;
+}
+
+html.dunkel .fachkarte.leer {
+  background: transparent;
+  color: #c9bba9;
+}
+
+/* Untere Menüleiste */
+html.dunkel .nav {
+  background: #1d1a16;
+  border-top-color: #4a4038;
+}
+
+html.dunkel .nav a {
+  color: #c9bba9;
+}
+
+html.dunkel .nav a.aktiv {
+  color: #ff9b91;
+  background: #3a2522;
+}
+
+/* Gedrückte Flächen */
+html.dunkel .produktkarte:active,
+html.dunkel .fachkarte:active,
+html.dunkel .menuepunkt:active,
+html.dunkel .protokoll-eintrag:active,
+html.dunkel .kachel:active,
+html.dunkel .empfehlung-link:active,
+html.dunkel .taste:active {
+  background: #3a332c;
+}
+
+/* Leise Texte */
+html.dunkel .klein,
+html.dunkel .link,
+html.dunkel .historie-art,
+html.dunkel .belegung-zeit,
+html.dunkel .kachel-titel,
+html.dunkel .kachel-text,
+html.dunkel .auswertung-label,
+html.dunkel .reichweite-bestand,
+html.dunkel .rang-nr,
+html.dunkel .heatmap-spaltenkopf,
+html.dunkel .heatmap-ecke,
+html.dunkel .heatmap-tag,
+html.dunkel .protokoll-eintrag.storniert {
+  color: #c9bba9;
+}
+
+/* Beige Flächen in Karten */
+html.dunkel .hinweis,
+html.dunkel .karte .hinweis,
+html.dunkel .kartenbild,
+html.dunkel .foto-vorschau,
+html.dunkel .kachel,
+html.dunkel .empfehlung-link,
+html.dunkel .reichweite-eintrag,
+html.dunkel .kasse-summe,
+html.dunkel .kasse-diff,
+html.dunkel .rang-nr,
+html.dunkel .schrittpunkt,
+html.dunkel .balken {
+  background: #2e2923;
+  border-color: #4a4038;
+  color: #f2e9df;
+}
+
+/* Eingabefelder und Tasten der PIN-Sperre */
+html.dunkel .eingabe,
+html.dunkel .taste {
+  background: #2a251f;
+  border-color: #5b4f44;
+  color: #f2e9df;
+}
+
+html.dunkel .eingabe:focus {
+  outline-color: #7a3b34;
+  border-color: #ff9b91;
+}
+
+/* Knöpfe */
+html.dunkel .knopf {
+  background: #c0392f;
+  color: #ffffff;
+}
+
+html.dunkel .knopf-hell,
+html.dunkel .auswahl-knopf {
+  background: #2a251f;
+  color: #ff9b91;
+  border-color: #ff9b91;
+}
+
+html.dunkel .auswahl-knopf.aktiv,
+html.dunkel .taste-ok {
+  background: #c0392f;
+  color: #ffffff;
+  border-color: #c0392f;
+}
+
+/* Grüne Hinweise: Erfolg, erledigt, gut */
+html.dunkel .meldung-ok,
+html.dunkel .zaehlkarte.fertig,
+html.dunkel .kasse-diff.gut,
+html.dunkel .aenderung-neu {
+  background: #1f3828;
+  border-color: #3f6b4d;
+  color: #a8e6b8;
+}
+
+html.dunkel .balken-fuellung {
+  background: #4caf50;
+}
+
+html.dunkel .fachkarte.knapp .balken-fuellung {
+  background: #ef5350;
+}
+
+/* Rote Hinweise: Warnung, Fehler, auffällig */
+html.dunkel .kachel.kachel-warnung,
+html.dunkel .empfehlung-p1 .empfehlung-link,
+html.dunkel .kasse-diff.auffaellig,
+html.dunkel .pruef-fehler,
+html.dunkel .aenderung-geloescht {
+  background: #482623;
+  border-color: #8a3b34;
+  color: #ffb4ad;
+}
+
+html.dunkel .kachel.kachel-warnung .kachel-wert {
+  color: #ffb4ad;
+}
+
+html.dunkel .fach-warnung {
+  color: #ff8a80;
+}
+
+/* Gelbe Hinweise: Warnung, Schätzung, Ladenhüter, Erinnerung */
+html.dunkel .warnung,
+html.dunkel .pruef-warnung,
+html.dunkel .auswertung-schaetzung,
+html.dunkel .backup-erinnerung,
+html.dunkel .empfehlung-p2 .empfehlung-link,
+html.dunkel .empfehlung-p3 .empfehlung-link,
+html.dunkel .empfehlung-p4 .empfehlung-link,
+html.dunkel .empfehlung-p5 .empfehlung-link,
+html.dunkel .ladenhueter-eintrag,
+html.dunkel .heatmap-hinweis {
+  background: #3d3220;
+  border-color: #6e5830;
+  color: #f2d391;
+}
+
+html.dunkel .backup-erinnerung h2,
+html.dunkel .ladenhueter-grund,
+html.dunkel .warnung-text {
+  color: #f2d391;
+}
+
+/* Blaue Hinweise: Vorschlag, geändert, Hinweis */
+html.dunkel .pruef-hinweis,
+html.dunkel .aenderung-geaendert,
+html.dunkel .vorschlag-box {
+  background: #223245;
+  border-color: #3c5673;
+  color: #b9d6f2;
+}
+
+html.dunkel .vorschlag-box .vorschlag-text {
+  color: #b9d6f2;
+}
+
+/* Abzeichen */
+html.dunkel .badge {
+  background: #4a4038;
+  color: #f2e9df;
+}
+
+html.dunkel .badge-rot {
+  background: #c62828;
+  color: #ffffff;
+}
+
+/* Trennlinien */
+html.dunkel .historie li,
+html.dunkel .belegungen li,
+html.dunkel .kasse-posten li,
+html.dunkel .auswertung-zeile,
+html.dunkel .rang-eintrag,
+html.dunkel .marge-eintrag,
+html.dunkel .abc-eintrag,
+html.dunkel .saison-eintrag {
+  border-bottom-color: #3a332c;
+}
+
+html.dunkel .schwund-box,
+html.dunkel .auswertung-vergleich,
+html.dunkel .auswertung-zeile.auswertung-summe {
+  border-top-color: #4a4038;
+}
+
+html.dunkel .auswertung-vergleich-titel {
+  color: #f2e9df;
+}
+
+/* Saison und Heatmap */
+html.dunkel .saison-hoch .saison-index {
+  color: #7bd88f;
+}
+
+html.dunkel .saison-tief .saison-index {
+  color: #f2b66d;
+}
+
+html.dunkel .heatmap-stufe-0 { background: #3a352f; }
+html.dunkel .heatmap-stufe-1 { background: #24384d; }
+html.dunkel .heatmap-stufe-2 { background: #2f5577; }
+html.dunkel .heatmap-stufe-3 { background: #3f7fb5; }
+html.dunkel .heatmap-stufe-4 { background: #6fb3ec; }

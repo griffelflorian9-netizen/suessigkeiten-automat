@@ -31,6 +31,7 @@ bildschirmRegistrieren("einstellungen", {
     platz.appendChild(lagerKarte);
 
     platz.appendChild(einstellungenAbcKarte());
+    platz.appendChild(einstellungenDarstellungKarte());
 
     const statusKarte = elementBauen("section", "karte");
     statusKarte.appendChild(elementBauen("h2", "", "Systemstatus"));
@@ -318,6 +319,46 @@ function einstellungenAbcKarte() {
   }
   aFeld.addEventListener("change", speichern);
   bFeld.addEventListener("change", speichern);
+  return karte;
+}
+
+// Karte "Darstellung": Dunkelmodus ein- und ausschalten (Schritt 36).
+function einstellungenDarstellungKarte() {
+  const karte = elementBauen("section", "karte");
+  karte.appendChild(elementBauen("h2", "", "Darstellung"));
+  karte.appendChild(elementBauen("p", "",
+    "Schalte hier den Dunkelmodus ein. Dann werden Hintergründe dunkel und Texte hell. " +
+    "Die Einstellung gilt auf diesem Gerät. Sie wird im Backup mitgespeichert."));
+
+  const schalter = elementBauen("label", "schalter");
+  const haken = elementBauen("input");
+  haken.type = "checkbox";
+  haken.id = "dunkelmodus-haken";
+  haken.setAttribute("aria-label", "Dunkelmodus");
+  schalter.appendChild(haken);
+  schalter.appendChild(elementBauen("span", "", "Dunkelmodus"));
+  karte.appendChild(schalter);
+
+  const status = elementBauen("p", "klein");
+  status.setAttribute("role", "status");
+  karte.appendChild(status);
+
+  haken.checked = dunkelmodusAktiv();
+  einstellungLesen("dunkelmodus").then((wert) => {
+    if (karte.isConnected) haken.checked = dunkelmodusPruefen(wert);
+  }).catch(() => {});
+
+  haken.addEventListener("change", async () => {
+    status.textContent = "";
+    try {
+      const aktiv = await dunkelmodusSetzen(haken.checked);
+      haken.checked = aktiv;
+      status.textContent = aktiv ? "Dunkelmodus ist an." : "Dunkelmodus ist aus.";
+    } catch (fehler) {
+      haken.checked = dunkelmodusAktiv();
+      status.textContent = "Speichern fehlgeschlagen: " + fehler.message;
+    }
+  });
   return karte;
 }
 

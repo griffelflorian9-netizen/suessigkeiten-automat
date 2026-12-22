@@ -1,7 +1,7 @@
 // Startpunkt der App.
 
 // Muss mit VERSION in service-worker.js übereinstimmen.
-const APP_VERSION = "v34";
+const APP_VERSION = "v35";
 
 // Ergebnisse der Start-Prüfungen. Sie werden unter "Mehr" > "Einstellungen" angezeigt.
 const systemStatus = {
@@ -77,6 +77,9 @@ async function appStarten() {
     sperreFehlerAnzeigen("Die Datenbank konnte nicht geöffnet werden: " + fehler.message);
     return;
   }
+
+  // Dunkelmodus laden, bevor der erste Bildschirm gezeichnet wird.
+  await dunkelmodusLaden();
 
   routerStarten();
   await pinUiStarten();
