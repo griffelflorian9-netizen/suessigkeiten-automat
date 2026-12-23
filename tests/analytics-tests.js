@@ -1106,37 +1106,6 @@ const ANALYTICS_TESTS = [
     const ohne = saisonHistorieAktualisieren([], Object.assign({}, saison, { genugDaten: false }), "2026-12-31T10:00:00.000Z", 12);
     gleich(ohne, []);
   } },
-  { name: "Heatmap Wochen: Zeilen Mo–So, Spalten KW 50–52; 14 Stück in 7 Tagen = 2 pro Tag; 21.12.2026 liegt in KW 52", lauf() {
-    const zeilen = [{ produkt_id: 1, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];
-    const h = heatmapErmitteln(zeilen, "2026-12-22", "woche", 3);
-    gleich(h.art, "woche");
-    gleich(h.wochentage, ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]);
-    gleich(h.spalten.map((s) => s.label), ["KW 50", "KW 51", "KW 52"]);
-    gleich(h.spalten[0].werte, [0, 0, 0, 0, 0, 0, 0]);
-    gleich(h.spalten[1].werte, [0, 2, 2, 2, 2, 2, 2]);
-    gleich(h.spalten[2].werte, [2, 0, 0, 0, 0, 0, 0]);
-    gleich(h.spalten[1].titel, "Woche 14.12.2026 – 20.12.2026");
-    gleich(h.maxWert, 2);
-    gleich(h.gesamt, 14);
-  } },
-  { name: "Heatmap Monate: Spalten Nov 26 und Dez 26; Zellen sind Summen je Wochentag im Monat", lauf() {
-    const zeilen = [
-      { produkt_id: 1, verkauf_berechnet: 7, zeitraum_von: "2026-11-01", zeitraum_bis: "2026-11-08" },
-      { produkt_id: 2, verkauf_berechnet: 14, zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }
-    ];
-    const h = heatmapErmitteln(zeilen, "2026-12-22", "monat", 2);
-    gleich(h.art, "monat");
-    gleich(h.spalten.map((s) => s.label), ["Nov 26", "Dez 26"]);
-    gleich(h.spalten[0].titel, "November 2026");
-    gleich(h.spalten[0].werte, [1, 1, 1, 1, 1, 1, 1]);
-    gleich(h.spalten[1].werte, [2, 2, 2, 2, 2, 2, 2]);
-    gleich(h.maxWert, 2);
-    gleich(h.gesamt, 21);
-    const leer = heatmapErmitteln([], "2026-12-22", "woche", 2);
-    gleich(leer.spalten.length, 2);
-    gleich(leer.maxWert, 0);
-    gleich(leer.gesamt, 0);
-  } },
   { name: "Bestseller je Monat: meistverkauftes Produkt pro Kalendermonat, gleichmäßig auf Tage verteilt", lauf() {
     const produkte = [{ id: 1, name: "Gummi" }, { id: 2, name: "Schoko" }, { id: 3, name: "__TEST__" }];
     const zeilen = [
@@ -1159,31 +1128,6 @@ const ANALYTICS_TESTS = [
     gleich(leer.monate.length, 1);
     gleich(leer.monate[0].bestseller, null);
     gleich(leer.monate[0].gesamt, 0);
-  } },
-  { name: "Heatmap Produkte pro Besuch: verkaufte Stück je Produkt und Besuch im Jahr, nicht pro Tag", lauf() {
-    const produkte = [{ id: 1, name: "Gummi" }, { id: 2, name: "Schoko" }, { id: 3, name: "__TEST__" }];
-    const zeilen = [
-      { besuch_id: 10, produkt_id: 1, verkauf_berechnet: 5, zeitraum_von: "2026-03-01", zeitraum_bis: "2026-03-10" },
-      { besuch_id: 10, produkt_id: 2, verkauf_berechnet: 2, zeitraum_von: "2026-03-01", zeitraum_bis: "2026-03-10" },
-      { besuch_id: 11, produkt_id: 1, verkauf_berechnet: 9, zeitraum_von: "2026-05-01", zeitraum_bis: "2026-05-12" },
-      { besuch_id: 11, produkt_id: 2, verkauf_berechnet: 0, zeitraum_von: "2026-05-01", zeitraum_bis: "2026-05-12" },
-      { besuch_id: 12, produkt_id: 1, verkauf_berechnet: 4, zeitraum_von: "2025-12-01", zeitraum_bis: "2025-12-20" },
-      { besuch_id: 13, produkt_id: 3, verkauf_berechnet: 7, zeitraum_von: "2026-06-01", zeitraum_bis: "2026-06-05" }
-    ];
-    const h = heatmapProdukteProBesuch(zeilen, produkte, "2026-01-01", "2026-12-31");
-    gleich(h.spalten.map((s) => s.label), ["10.03.", "12.05."]);
-    gleich(h.spalten[0].titel, "Besuch am 10.03.2026 (Zeitraum 01.03.2026 – 10.03.2026)");
-    gleich(h.produkte.map((p) => p.name), ["Gummi", "Schoko"]);
-    gleich(h.produkte[0].werte, [5, 9]);
-    gleich(h.produkte[0].gesamt, 14);
-    gleich(h.produkte[1].werte, [2, 0]);
-    gleich(h.produkte[1].gesamt, 2);
-    gleich(h.maxWert, 9);
-    gleich(h.gesamt, 16);
-    const leer = heatmapProdukteProBesuch([], produkte, "2026-01-01", "2026-12-31");
-    gleich(leer.spalten, []);
-    gleich(leer.produkte, []);
-    gleich(leer.gesamt, 0);
   } },
   { name: "Diagramm-Verlauf Wochen: Umsatz und Rohgewinn je KW, gleichmäßig auf Tage verteilt (21 € / 14 € über 7 Tage → KW 51: 18/12, KW 52: 3/2)", lauf() {
     const zeilen = [{ produkt_id: 1, verkauf_berechnet: 14, umsatz_berechnet: 21, einkaufspreis_zum_besuch: 0.5,
