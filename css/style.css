@@ -1847,3 +1847,326 @@ html.dunkel .heatmap-stufe-1 { background: #24384d; }
 html.dunkel .heatmap-stufe-2 { background: #2f5577; }
 html.dunkel .heatmap-stufe-3 { background: #3f7fb5; }
 html.dunkel .heatmap-stufe-4 { background: #6fb3ec; }
+
+/* ---------- Bestseller auffällig (v38) ---------- */
+.bestseller-karte {
+  background: linear-gradient(160deg, #fff8e8 0%, #ffffff 55%);
+  border-color: #f0cf8f;
+}
+
+.bestseller-rangfolge {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #eadfce;
+  box-shadow: 0 2px 6px rgba(43, 33, 24, 0.06);
+}
+
+.bestseller-titel {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a5a00;
+}
+
+.bestseller-liste {
+  margin: 0;
+}
+
+.bestseller-liste .rang-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px;
+  border-bottom: 1px solid #f1e7d8;
+  border-radius: 10px;
+}
+
+.bestseller-liste .rang-eintrag:last-child {
+  border-bottom: none;
+}
+
+.bestseller-liste .rang-eintrag.rang-top {
+  background: linear-gradient(90deg, #fff3cd, #fffaf0);
+  border-bottom-color: transparent;
+}
+
+.bestseller-liste .rang-nr {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #f6f1ea;
+  border: 1px solid #e2d6c5;
+  color: #6b5a48;
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bestseller-liste .rang-nr.rang-medaille {
+  background: transparent;
+  border: none;
+  font-size: 1.2rem;
+}
+
+.rang-mitte {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bestseller-liste .rang-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.bestseller-balken {
+  height: 7px;
+  border-radius: 999px;
+  background: #f1e7d8;
+  overflow: hidden;
+}
+
+.bestseller-balken-fuellung {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f4a300, #e0551b);
+}
+
+.bestseller-liste .rang-top .bestseller-balken-fuellung {
+  background: linear-gradient(90deg, #ffd54f, #f09819);
+}
+
+.bestseller-liste .rang-wert {
+  flex: none;
+  font-weight: 800;
+  font-size: 1.05rem;
+  text-align: right;
+  color: #b3261e;
+  white-space: nowrap;
+}
+
+/* ---------- Portfolio-Analyse auffällig (v38) ---------- */
+.portfolio-karte {
+  background: linear-gradient(160deg, #f3f7ff 0%, #ffffff 50%);
+  border-color: #c9d8ee;
+}
+
+.portfolio-mittel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+
+.portfolio-mittel-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #2b2118;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.portfolio-matrix {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0 6px;
+}
+
+.portfolio-feld {
+  border-radius: 16px;
+  padding: 12px;
+  color: #ffffff;
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 6px 14px rgba(43, 33, 24, 0.12);
+}
+
+.portfolio-feld-kopf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+.portfolio-feld-symbol {
+  font-size: 1.2rem;
+}
+
+.portfolio-feld-anzahl {
+  font-size: 0.8rem;
+  opacity: 0.9;
+  font-weight: 600;
+}
+
+.portfolio-feld-leer {
+  opacity: 0.7;
+  font-weight: 700;
+}
+
+.portfolio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.portfolio-chip {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.portfolio-feld-star { background: linear-gradient(135deg, #2e9e4f, #1b6b36); }
+.portfolio-feld-melkkuh { background: linear-gradient(135deg, #2f8fb0, #1c5875); }
+.portfolio-feld-fragezeichen { background: linear-gradient(135deg, #e39a1b, #a85f00); }
+.portfolio-feld-sorgenkind { background: linear-gradient(135deg, #8a7660, #5b4a39); }
+
+.portfolio-achsen {
+  text-align: center;
+  font-size: 0.78rem;
+  color: #6b5a48;
+  margin: 2px 0 12px;
+  letter-spacing: 0.03em;
+}
+
+.portfolio-liste-titel {
+  margin: 12px 0 6px;
+  font-size: 1rem;
+}
+
+.portfolio-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-left: 5px solid #d9cfc2;
+  border-bottom: none;
+  border-radius: 10px;
+  background: #faf7f2;
+}
+
+.portfolio-eintrag-star { border-left-color: #2e7d32; }
+.portfolio-eintrag-melkkuh { border-left-color: #1f6f8b; }
+.portfolio-eintrag-fragezeichen { border-left-color: #b26a00; }
+.portfolio-eintrag-sorgenkind { border-left-color: #6b5a48; }
+
+.portfolio-werte {
+  font-size: 0.85rem;
+  color: #6b5a48;
+}
+
+.portfolio-klasse {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* ---------- Saison-Historie (v38) ---------- */
+.saison-historie {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 2px dashed #d9cfc2;
+}
+
+.saison-historie-titel {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.saison-historie-eintrag {
+  margin-top: 8px;
+  border: 1px solid #d9cfc2;
+  border-radius: 12px;
+  background: #faf7f2;
+}
+
+.saison-historie-kopf {
+  cursor: pointer;
+  padding: 10px 12px;
+  font-weight: 700;
+}
+
+.saison-historie-produkt {
+  padding: 8px 12px;
+  border-top: 1px solid #efe6da;
+}
+
+.saison-historie-name {
+  font-weight: 700;
+}
+
+/* ---------- Dunkelmodus für Bestseller, Portfolio und Historie (v38) ---------- */
+html.dunkel .bestseller-karte {
+  background: linear-gradient(160deg, #33291a, #241f1a);
+  border-color: #6e5830;
+}
+
+html.dunkel .bestseller-rangfolge {
+  background: #241f1a;
+  border-color: #4a4038;
+}
+
+html.dunkel .bestseller-titel {
+  color: #f2c66d;
+}
+
+html.dunkel .bestseller-liste .rang-eintrag {
+  border-bottom-color: #3a332c;
+}
+
+html.dunkel .bestseller-liste .rang-eintrag.rang-top {
+  background: linear-gradient(90deg, #3d3220, #2a251f);
+  border-bottom-color: transparent;
+}
+
+html.dunkel .bestseller-balken {
+  background: #3a332c;
+}
+
+html.dunkel .portfolio-karte {
+  background: linear-gradient(160deg, #1f2a3a, #1c1915);
+  border-color: #3c5673;
+}
+
+html.dunkel .portfolio-mittel-chip {
+  background: #3c5673;
+  color: #eaf2fb;
+}
+
+html.dunkel .portfolio-eintrag {
+  background: #241f1a;
+  border-bottom-color: transparent;
+}
+
+html.dunkel .portfolio-werte,
+html.dunkel .portfolio-achsen {
+  color: #c9bba8;
+}
+
+html.dunkel .saison-historie {
+  border-top-color: #4a4038;
+}
+
+html.dunkel .saison-historie-eintrag {
+  background: #241f1a;
+  border-color: #4a4038;
+}
+
+html.dunkel .saison-historie-produkt {
+  border-top-color: #3a332c;
+}

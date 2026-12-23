@@ -1,5 +1,5 @@
 // Einstellungen: Backup erstellen und importieren (Schritte 23 und 24), Backup-Erinnerung (Schritt 26),
-// Daten löschen, Sicherheit (PIN), Lager und der Systemstatus. Weitere Einstellungen kommen später dazu.
+// Daten löschen, Sicherheit (PIN), Darstellung und der Systemstatus.
 bildschirmRegistrieren("einstellungen", {
   titel: "Einstellungen",
   bereich: "mehr",
@@ -14,21 +14,6 @@ bildschirmRegistrieren("einstellungen", {
     aendern.addEventListener("click", () => pinAendernStarten());
     pinKarte.appendChild(aendern);
     platz.appendChild(pinKarte);
-
-    const lagerKarte = elementBauen("section", "karte");
-    lagerKarte.appendChild(elementBauen("h2", "", "Lager"));
-    const schalter = elementBauen("label", "schalter");
-    const haken = elementBauen("input");
-    haken.type = "checkbox";
-    haken.checked = true;
-    schalter.appendChild(haken);
-    schalter.appendChild(elementBauen("span", "", "Warnen, wenn das Lager beim Auffüllen nicht reicht"));
-    lagerKarte.appendChild(schalter);
-    lagerKarte.appendChild(elementBauen("p", "klein",
-      "Wenn du kein Lager führen möchtest, schalte die Warnung aus. Der Lagerbestand wird trotzdem berechnet."));
-    einstellungLesen("lager_pruefung_aktiv").then((wert) => { haken.checked = wert !== false; });
-    haken.addEventListener("change", () => { einstellungSchreiben("lager_pruefung_aktiv", haken.checked); });
-    platz.appendChild(lagerKarte);
 
     platz.appendChild(einstellungenDarstellungKarte());
 
@@ -214,7 +199,7 @@ function einstellungenBackupKarte() {
       "Backup importieren?\n\n" +
       "Die Datei enthält " + anzahl + " Datensätze" +
       (daten.erstellt_am ? " (erstellt am " + datumZeitAnzeigen(daten.erstellt_am) + ")" : "") + ".\n\n" +
-      "ALLE Daten auf diesem Gerät werden gelöscht und durch das Backup ersetzt: Produkte, Fotos, Fächer, Besuche, Lager, Schwund und Einstellungen.\n" +
+      "ALLE Daten auf diesem Gerät werden gelöscht und durch das Backup ersetzt: Produkte, Fotos, Fächer, Besuche, Protokolle und Einstellungen.\n" +
       "Auch die PIN aus dem Backup gilt danach. Merke dir diese PIN.\n\n" +
       "Fortfahren?"
     );
@@ -302,7 +287,7 @@ function einstellungenDatenKarte() {
   const karte = elementBauen("section", "karte");
   karte.appendChild(elementBauen("h2", "", "Daten löschen"));
   karte.appendChild(elementBauen("p", "",
-    "Damit fängst du neu an: Alle Produkte, Fotos, Fächer, Besuche, Lagerdaten und Einstellungen werden gelöscht. " +
+    "Damit fängst du neu an: Alle Produkte, Fotos, Fächer, Besuche, Protokolle und Einstellungen werden gelöscht. " +
     "Auch die PIN wird gelöscht und muss neu festgelegt werden. Ohne Backup-Datei sind die Daten danach weg."));
 
   const knopf = elementBauen("button", "knopf knopf-hell", "Alle Daten löschen");
@@ -317,7 +302,7 @@ function einstellungenDatenKarte() {
     meldung.textContent = "";
     const erste = confirm(
       "Alle Daten löschen?\n\n" +
-      "Dabei werden ALLE Daten auf diesem Gerät gelöscht: Produkte, Fotos, Fächer, Besuche, Lager, Schwund, Protokolle und Einstellungen. " +
+      "Dabei werden ALLE Daten auf diesem Gerät gelöscht: Produkte, Fotos, Fächer, Besuche, Protokolle und Einstellungen. " +
       "Auch die PIN wird gelöscht. Nur mit einer Backup-Datei kannst du die Daten danach wieder einspielen.\n\nFortfahren?"
     );
     if (!erste) return;

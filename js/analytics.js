@@ -338,6 +338,30 @@ function rohgewinnImZeitraum(zeilen, vonTag, bisTag) {
   return rohgewinnBerechnen(umsatz, wareneinsatz);
 }
 
+// Umsatz (in Euro, auf Cent gerundet) aller Besuchszeilen, also über den ganzen Zeitraum.
+// Zeilen ohne gültigen Umsatz zählen als 0.
+function umsatzGesamt(zeilen) {
+  let summe = 0;
+  for (const zeile of zeilen || []) {
+    if (zeile && typeof zeile.umsatz_berechnet === "number" && isFinite(zeile.umsatz_berechnet)) {
+      summe += zeile.umsatz_berechnet;
+    }
+  }
+  return aufCentRunden(summe);
+}
+
+// Gewinn (Rohgewinn = Umsatz minus Wareneinsatz, in Euro) aller Besuchszeilen.
+// Zeilen mit fehlenden Werten zählen als 0. Der Gewinn wird nicht gerundet je Zeile, sondern am Ende.
+function rohgewinnGesamt(zeilen) {
+  let summe = 0;
+  for (const zeile of zeilen || []) {
+    if (!zeile) continue;
+    const umsatz = typeof zeile.umsatz_berechnet === "number" && isFinite(zeile.umsatz_berechnet) ? zeile.umsatz_berechnet : 0;
+    summe += umsatz - wareneinsatzWertVonZeile(zeile);
+  }
+  return aufCentRunden(summe);
+}
+
 // Anzahl der Fächer, deren Bestand unter dem Mindestbestand ihres Produkts liegt.
 function faecherUnterMindestbestand(faecher, produkte) {
   const produktNachId = {};
@@ -1009,7 +1033,8 @@ function fachanalyseErmitteln(zeilen, faecher, produkte, belegungen, heuteIso) {
 
 // ---------- Saison und Heatmap (Spezifikation 9.6) ----------
 
-const SAISON_MINDESTTAGE = 365;        // mindestens 12 Monate Daten
+const SAISON_MONATE = 2;               // Saison = die letzten 2 Kalendermonate
+const SAISON_MINDESTTAGE = 60;         // mindestens 2 Monate (60 Tage) Daten
 const HEATMAP_WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const HEATMAP_MONATE_KURZ = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const HEATMAP_MONATE_LANG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -1069,18 +1094,18 @@ function isoKalenderwoche(tagIso) {
   return Math.floor((donnerstag - ersterJanuar) / 7) + 1;
 }
 
-// Saison-Auswertung (Spezifikation 9.6): Verkauf pro Monat und Produkt in den letzten 12 Kalendermonaten
-// (einschließlich des Monats von heute). Index = Monatsverkauf geteilt durch den Jahresdurchschnitt pro Monat
-// (Gesamtverkauf der 12 Monate / 12), auf 2 Stellen gerundet. Ist der Durchschnitt 0, ist der Index null.
-// Sinnvoll erst ab 12 Monaten Daten: Dafür müssen zwischen erstem Tag mit Daten und heute (beide mitgezählt)
-// mindestens 365 Tage liegen. Sonst bleibt der Index leer (genugDaten false, fehlendeTage).
+// Saison-Auswertung: Verkauf pro Monat und Produkt in den letzten 2 Kalendermonaten
+// (einschließlich des Monats von heute). Index = Monatsverkauf geteilt durch den Durchschnitt pro Monat
+// (Gesamtverkauf der 2 Monate / 2), auf 2 Stellen gerundet. Ist der Durchschnitt 0, ist der Index null.
+// Sinnvoll erst ab 2 Monaten Daten: Dafür müssen zwischen erstem Tag mit Daten und heute (beide mitgezählt)
+// mindestens 60 Tage liegen. Sonst bleibt der Index leer (genugDaten false, fehlendeTage).
 // Produkte ohne Daten werden nicht aufgeführt. Produkte mit "__TEST__" werden ignoriert.
 // Ergebnis: { produkte: [...], genugDaten, fenster: { von, bis } }
 function saisonAnalyse(zeilen, produkte, heuteIso) {
   const jahrHeute = Number(heuteIso.slice(0, 4));
   const monatHeute = Number(heuteIso.slice(5, 7));
   const monateFenster = [];
-  for (let i = 11; i >= 0; i--) {
+  for (let i = SAISON_MONATE - 1; i >= 0; i--) {
     const gesamt = jahrHeute * 12 + (monatHeute - 1) - i;
     const jahr = Math.floor(gesamt / 12);
     const monat = (gesamt % 12) + 1;
@@ -1117,7 +1142,7 @@ function saisonAnalyse(zeilen, produkte, heuteIso) {
         gesamt += summe;
         return { jahr: m.jahr, monat: m.monat, verkauf: summe, index: null };
       });
-      const durchschnitt = gesamt / 12;
+      const durchschnitt = gesamt / SAISON_MONATE;
       monatswerte.forEach((m) => {
         m.index = durchschnitt > 0 ? aufStellenRunden(m.verkauf / durchschnitt, 2) : null;
         m.verkauf = aufStellenRunden(m.verkauf, 2);
@@ -1132,6 +1157,36 @@ function saisonAnalyse(zeilen, produkte, heuteIso) {
     genugDaten: liste.some((p) => p.genugDaten),
     fenster: { von: monateFenster[0].von, bis: heuteIso }
   };
+}
+
+// Saison-Historie: Speichert die aktuelle Saison-Auswertung in der Liste der früheren Auswertungen.
+// Nur sinnvoll, wenn genug Daten da sind (genugDaten true). Pro Tag und Zeitfenster wird nur ein Eintrag
+// behalten (der neue ersetzt den alten). Die Liste wird auf die letzten "maximum" Einträge gekürzt (Standard 12).
+// Historieneintrag: { erstelltAm, fenster: { von, bis }, produkte: [{ name, gesamt, durchschnittProMonat, monate }] }
+function saisonHistorieAktualisieren(historie, saison, zeitpunkt, maximum) {
+  const liste = Array.isArray(historie) ? historie.slice() : [];
+  if (!saison || !saison.genugDaten) return liste;
+  const max = (typeof maximum === "number" && maximum > 0) ? Math.floor(maximum) : 12;
+  const tag = String(zeitpunkt || "").slice(0, 10);
+  const eintrag = {
+    erstelltAm: zeitpunkt,
+    fenster: { von: saison.fenster.von, bis: saison.fenster.bis },
+    produkte: (saison.produkte || []).filter((p) => p.genugDaten).map((p) => ({
+      name: p.name,
+      gesamt: p.gesamt,
+      durchschnittProMonat: p.durchschnittProMonat,
+      monate: (p.monate || []).map((m) => ({ jahr: m.jahr, monat: m.monat, verkauf: m.verkauf, index: m.index }))
+    }))
+  };
+  const letzter = liste[liste.length - 1];
+  const gleicherTag = letzter && letzter.erstelltAm && String(letzter.erstelltAm).slice(0, 10) === tag &&
+    letzter.fenster && letzter.fenster.von === eintrag.fenster.von && letzter.fenster.bis === eintrag.fenster.bis;
+  if (gleicherTag) {
+    liste[liste.length - 1] = eintrag;
+  } else {
+    liste.push(eintrag);
+  }
+  return liste.slice(-max);
 }
 
 // Heatmap (Spezifikation 9.6): Zeilen = Wochentage (Mo bis So), Spalten = Kalenderwochen oder Monate.

@@ -288,30 +288,6 @@ const CHECKS_TESTS = [
     d2.letzteKasse = { differenz: -2, erwartet: 8 };
     gleich(empfehlungenErmitteln(d2), []);
   } },
-  { name: "Empfehlungen Priorität 4: Ladenhüter-Tendenz nach 3 Wochen; genau die Hälfte des Durchschnitts nicht", lauf() {
-    const d = empfehlungsBasis();
-    d.produkte[0].mindestbestand = 0;
-    d.produkte.push({ id: 12, name: "Lakritz", mindestbestand: 0, mhd_grob: null, aktiv: true });
-    d.faecher.push({ nummer: 2, produkt_id: 12, bestand_aktuell: 5, kapazitaet: 10 });
-    d.zeilen = [
-      { produkt_id: 11, verkauf_berechnet: 21, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" },
-      { produkt_id: 12, verkauf_berechnet: 3, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" }
-    ];
-    const e = empfehlungenErmitteln(d);
-    gleich(e.length, 1);
-    gleich(e[0].prioritaet, 4);
-    gleich(e[0].code, "ladenhueter");
-    gleich(e[0].text.includes("Lakritz") && e[0].text.includes("3 Stück") && e[0].text.includes("12 Stück"), true);
-    gleich(e[0].dringlichkeit, 9);          // Durchschnitt 12 minus 3
-    d.zeilen[1].verkauf_berechnet = 7;      // Durchschnitt 14, die Hälfte ist 7
-    gleich(empfehlungenErmitteln(d), []);
-  } },
-  { name: "Empfehlungen: Ladenhüter-Tendenz erst ab zwei Produkten", lauf() {
-    const d = empfehlungsBasis();
-    d.produkte[0].mindestbestand = 0;
-    d.zeilen = [{ produkt_id: 11, verkauf_berechnet: 21, zeitraum_von: "2026-11-30", zeitraum_bis: "2026-12-21" }];
-    gleich(empfehlungenErmitteln(d), []);
-  } },
   { name: "Empfehlungen Priorität 5: Backup überfällig nach Tagen, nach Besuchen oder ohne Backup", lauf() {
     const d = empfehlungsBasis();
     d.backup = { faellig: true, hatteBackup: true, tageSeit: 35, besucheSeit: 1, tageGrenze: 30, besucheGrenze: 3 };

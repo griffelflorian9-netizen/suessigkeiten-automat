@@ -4,7 +4,6 @@ bildschirmRegistrieren("mehr", {
   bereich: "mehr",
   zeichnen: function (platz) {
     const punkte = [
-      ["#lager", "📥", "Lager und Wareneingang"],
       ["#protokoll", "📋", "Besuchsprotokoll"],
       ["#auswertung", "📈", "Auswertungen"],
       ["#aenderungen", "📝", "Änderungsprotokoll"],

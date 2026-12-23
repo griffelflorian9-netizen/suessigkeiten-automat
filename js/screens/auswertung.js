@@ -1,11 +1,10 @@
-// Auswertungen: Umsatz, Wareneinsatz, Rohgewinn, Marge, Schwundkosten und Gewinn nach Schwund
-// nach Woche, Monat und Jahr mit Vergleich zur Vorperiode und zum Vorjahr
-// (Schritt 27, Spezifikation 9.1 bis 9.3). Dazu die Warnungen zu Mindestbestand und MHD.
+// Auswertungen: Umsatz, Wareneinsatz, Rohgewinn und Marge nach Monat und Jahr mit Vergleich
+// zur Vorperiode und zum Vorjahr. Dazu Bestseller, Portfolio-Analyse, Verkaufstempo,
+// Saison-Auswertung (2 Monate) mit Historie, Heatmap, Diagramme und die Warnungen zu Mindestbestand und MHD.
 
 let auswertungZeichenNr = 0;
-let auswertungArt = "woche";
+let auswertungArt = "monat";
 let auswertungTag = null;     // Tag im gewählten Zeitraum; null = heute
-let auswertungHeatmapArt = "woche";   // Spalten der Heatmap: "woche" oder "monat"
 let auswertungDiagramme = [];         // laufende Chart.js-Diagramme (für destroy beim Neuzeichnen)
 
 const AUSWERTUNG_MONATE = [
@@ -17,9 +16,8 @@ bildschirmRegistrieren("auswertung", {
   titel: "Auswertungen",
   bereich: "mehr",
   zeichnen: function (platz) {
-    auswertungArt = "woche";
+    auswertungArt = "monat";
     auswertungTag = null;
-    auswertungHeatmapArt = "woche";
     const meineNr = ++auswertungZeichenNr;
     auswertungZeigen(platz, meineNr);
   }
@@ -47,15 +45,28 @@ function auswertungNeuZeichnen() {
   auswertungZeigen(document.getElementById("inhalt"), meineNr);
 }
 
-// Eine Rangfolge (Bestseller) als nummerierte Liste mit Name und Wert.
-function auswertungRangfolgeBauen(titel, liste, wertText) {
-  const block = elementBauen("div", "auswertung-vergleich");
-  block.appendChild(elementBauen("h3", "auswertung-vergleich-titel", titel));
-  const ol = elementBauen("ol", "rangliste");
+// Eine Rangfolge (Bestseller) als auffällige Liste mit Medaillen, Balken und Wert.
+// wertZahl gibt den Zahlenwert für die Balkenlänge zurück (z. B. Stückzahl oder Euro).
+function auswertungRangfolgeBauen(titel, liste, wertText, wertZahl) {
+  const block = elementBauen("div", "bestseller-rangfolge");
+  block.appendChild(elementBauen("h3", "bestseller-titel", titel));
+  const medaillen = ["🥇", "🥈", "🥉"];
+  const werte = liste.map((w) => (typeof wertZahl === "function" ? Number(wertZahl(w)) || 0 : 0));
+  const maximum = Math.max(0, ...werte);
+  const ol = elementBauen("ol", "rangliste bestseller-liste");
   liste.forEach((w, index) => {
-    const eintrag = elementBauen("li", "rang-eintrag");
-    eintrag.appendChild(elementBauen("span", "rang-nr", String(index + 1)));
-    eintrag.appendChild(elementBauen("span", "rang-name", w.name));
+    const eintrag = elementBauen("li", "rang-eintrag" + (index === 0 ? " rang-top" : ""));
+    const nr = elementBauen("span", "rang-nr" + (index < 3 ? " rang-medaille" : ""),
+      index < 3 ? medaillen[index] : String(index + 1));
+    eintrag.appendChild(nr);
+    const mitte = elementBauen("div", "rang-mitte");
+    mitte.appendChild(elementBauen("span", "rang-name", w.name));
+    const balken = elementBauen("div", "bestseller-balken");
+    const fuellung = elementBauen("div", "bestseller-balken-fuellung");
+    fuellung.style.width = (maximum > 0 ? Math.max(4, Math.round((werte[index] / maximum) * 100)) : 0) + "%";
+    balken.appendChild(fuellung);
+    mitte.appendChild(balken);
+    eintrag.appendChild(mitte);
     eintrag.appendChild(elementBauen("span", "rang-wert", wertText(w)));
     ol.appendChild(eintrag);
   });
@@ -63,10 +74,10 @@ function auswertungRangfolgeBauen(titel, liste, wertText) {
   return block;
 }
 
-// Karte "Portfolio-Analyse" für den gewählten Zeitraum.
+// Karte "Portfolio-Analyse" für den gewählten Zeitraum: 2x2-Matrix mit vier bunten Feldern.
 // portfolio ist das Ergebnis von portfolioAnalyse.
 function auswertungPortfolioKarteBauen(portfolio, vorhanden) {
-  const karte = elementBauen("section", "karte");
+  const karte = elementBauen("section", "karte portfolio-karte");
   karte.appendChild(elementBauen("h2", "", "Portfolio-Analyse"));
   if (!vorhanden || portfolio.produkte.length === 0) {
     karte.appendChild(elementBauen("p", "hinweis", vorhanden
@@ -75,27 +86,55 @@ function auswertungPortfolioKarteBauen(portfolio, vorhanden) {
     return karte;
   }
   karte.appendChild(elementBauen("p", "klein",
-    "Die Portfolio-Analyse ordnet deine Produkte nach Menge und Rohgewinn. Die Trennlinie ist der Durchschnitt " +
-    "aller Produkte. Star: viel verkauft und viel Gewinn. Melkkuh: viel verkauft, wenig Gewinn. " +
+    "Deine Produkte nach verkaufter Menge (X) und Rohgewinn (Y). Die Trennlinie ist der Durchschnitt aller Produkte. " +
+    "Star: viel verkauft und viel Gewinn. Melkkuh: viel verkauft, wenig Gewinn. " +
     "Fragezeichen: wenig verkauft, viel Gewinn. Sorgenkind: wenig verkauft, wenig Gewinn."));
 
   const anzahl = { star: 0, melkkuh: 0, fragezeichen: 0, sorgenkind: 0 };
   portfolio.produkte.forEach((p) => { anzahl[p.klasse] += 1; });
-  karte.appendChild(elementBauen("p", "klein",
-    "Durchschnitt: " + stueckFeinText(portfolio.mittelMenge) + " und " + euroText(portfolio.mittelGewinn) +
-    " Rohgewinn · Star: " + anzahl.star + " · Melkkuh: " + anzahl.melkkuh +
-    " · Fragezeichen: " + anzahl.fragezeichen + " · Sorgenkind: " + anzahl.sorgenkind));
 
+  const mittel = elementBauen("div", "portfolio-mittel");
+  mittel.appendChild(elementBauen("span", "portfolio-mittel-chip", "Ø Menge: " + stueckFeinText(portfolio.mittelMenge)));
+  mittel.appendChild(elementBauen("span", "portfolio-mittel-chip", "Ø Rohgewinn: " + euroText(portfolio.mittelGewinn)));
+  karte.appendChild(mittel);
+
+  // 2x2-Matrix: oben viel Gewinn, rechts viel Menge.
+  const namen = { star: "Star", melkkuh: "Melkkuh", fragezeichen: "Fragezeichen", sorgenkind: "Sorgenkind" };
+  const symbole = { star: "⭐", melkkuh: "🐄", fragezeichen: "❓", sorgenkind: "😟" };
+  const matrix = elementBauen("div", "portfolio-matrix");
+  ["fragezeichen", "star", "sorgenkind", "melkkuh"].forEach((klasse) => {
+    const feld = elementBauen("div", "portfolio-feld portfolio-feld-" + klasse);
+    const kopf = elementBauen("div", "portfolio-feld-kopf");
+    kopf.appendChild(elementBauen("span", "portfolio-feld-symbol", symbole[klasse]));
+    kopf.appendChild(elementBauen("span", "portfolio-feld-name", namen[klasse]));
+    feld.appendChild(kopf);
+    feld.appendChild(elementBauen("div", "portfolio-feld-anzahl",
+      anzahl[klasse] + (anzahl[klasse] === 1 ? " Produkt" : " Produkte")));
+    const produkte = portfolio.produkte.filter((p) => p.klasse === klasse);
+    if (produkte.length === 0) {
+      feld.appendChild(elementBauen("div", "portfolio-feld-leer", "–"));
+    } else {
+      const chips = elementBauen("div", "portfolio-chips");
+      produkte.forEach((p) => chips.appendChild(elementBauen("span", "portfolio-chip", p.name)));
+      feld.appendChild(chips);
+    }
+    matrix.appendChild(feld);
+  });
+  karte.appendChild(matrix);
+  karte.appendChild(elementBauen("p", "portfolio-achsen", "↑ mehr Rohgewinn · → mehr verkaufte Stück"));
+
+  karte.appendChild(elementBauen("h3", "portfolio-liste-titel", "Alle Produkte"));
   const liste = elementBauen("ol", "portfolio-liste");
   portfolio.produkte.forEach((p, index) => {
-    const eintrag = elementBauen("li", "portfolio-eintrag");
+    const eintrag = elementBauen("li", "portfolio-eintrag portfolio-eintrag-" + p.klasse);
     eintrag.appendChild(elementBauen("span", "rang-nr", String(index + 1)));
     const mitte = elementBauen("div", "portfolio-mitte");
     mitte.appendChild(elementBauen("div", "portfolio-name", p.name));
-    mitte.appendChild(elementBauen("div", "klein",
+    mitte.appendChild(elementBauen("div", "portfolio-werte",
       "Verkauft: " + stueckFeinText(p.stueck) + " · Rohgewinn " + euroText(p.rohgewinn)));
     eintrag.appendChild(mitte);
-    eintrag.appendChild(elementBauen("span", "portfolio-klasse portfolio-" + p.klasse, p.klasseName));
+    eintrag.appendChild(elementBauen("span", "portfolio-klasse portfolio-" + p.klasse,
+      symbole[p.klasse] + " " + p.klasseName));
     liste.appendChild(eintrag);
   });
   karte.appendChild(liste);
@@ -104,50 +143,83 @@ function auswertungPortfolioKarteBauen(portfolio, vorhanden) {
   return karte;
 }
 
-// Karte "Saison-Auswertung" (Schritt 33, Spezifikation 9.6). saison ist das Ergebnis von saisonAnalyse.
-function auswertungSaisonKarteBauen(saison) {
+// Kurzer Text für ein Zeitfenster aus Monat und Jahr, z. B. "Nov 2026 – Dez 2026".
+function auswertungFensterText(fenster) {
+  if (!fenster || !fenster.von || !fenster.bis) return "";
+  const monatName = (iso) => AUSWERTUNG_MONATE[Number(iso.slice(5, 7)) - 1] + " " + iso.slice(0, 4);
+  return monatName(fenster.von) + " – " + monatName(fenster.bis);
+}
+
+// Karte "Saison-Auswertung" (2 Monate) mit Historie der früheren Auswertungen.
+// saison ist das Ergebnis von saisonAnalyse, historie die Liste aus saisonHistorieAktualisieren.
+function auswertungSaisonKarteBauen(saison, historie) {
   const karte = elementBauen("section", "karte saison-karte");
-  karte.appendChild(elementBauen("h2", "", "Saison-Auswertung"));
+  karte.appendChild(elementBauen("h2", "", "Saison-Auswertung (2 Monate)"));
   karte.appendChild(elementBauen("p", "klein",
-    "Verkauf pro Monat je Produkt in den letzten 12 Monaten. Index = Verkauf dieses Monats geteilt durch den " +
-    "Jahresdurchschnitt pro Monat. Über 1 heißt: mehr als üblich. Unter 1 heißt: weniger als üblich. " +
-    "Sinnvoll erst ab 12 Monaten Daten."));
+    "Verkauf pro Monat je Produkt in den letzten 2 Monaten. Index = Verkauf dieses Monats geteilt durch den " +
+    "Durchschnitt pro Monat. Über 1 heißt: mehr als üblich. Unter 1 heißt: weniger als üblich. " +
+    "Sinnvoll erst ab 2 Monaten Daten."));
   if (!saison.produkte || saison.produkte.length === 0) {
     karte.appendChild(elementBauen("p", "hinweis", "Noch keine Verkaufsdaten für die Saison-Auswertung."));
-    return karte;
-  }
-  if (!saison.genugDaten) {
-    karte.appendChild(elementBauen("p", "hinweis",
-      "Für die Saison-Auswertung sind mindestens 12 Monate Daten nötig. Für keines deiner Produkte liegen so " +
-      "viele Daten vor. Deshalb gibt es noch keinen Index."));
-  }
-  saison.produkte.forEach((p) => {
-    const block = elementBauen("div", "saison-produkt");
-    block.appendChild(elementBauen("h3", "saison-name", p.name));
-    if (!p.genugDaten) {
-      block.appendChild(elementBauen("p", "klein",
-        "Erst " + p.datentage + (p.datentage === 1 ? " Tag" : " Tage") + " Daten. Für die Saison-Auswertung fehlen noch " +
-        p.fehlendeTage + (p.fehlendeTage === 1 ? " Tag" : " Tage") + " (mindestens 12 Monate)."));
-    } else {
-      block.appendChild(elementBauen("p", "klein",
-        "Jahresdurchschnitt pro Monat: " + stueckFeinText(p.durchschnittProMonat) +
-        " · Verkauf der letzten 12 Monate: " + stueckFeinText(p.gesamt)));
-      const liste = elementBauen("ul", "saison-liste");
-      p.monate.forEach((m) => {
-        const klasse = m.index === null ? "" : m.index > 1 ? " saison-hoch" : m.index < 1 ? " saison-tief" : "";
-        const eintrag = elementBauen("li", "saison-eintrag" + klasse);
-        eintrag.appendChild(elementBauen("span", "saison-monat", AUSWERTUNG_MONATE[m.monat - 1] + " " + m.jahr));
-        eintrag.appendChild(elementBauen("span", "saison-wert", stueckFeinText(m.verkauf)));
-        eintrag.appendChild(elementBauen("span", "saison-index", m.index === null ? "Index n. v." : "Index " + indexText(m.index)));
-        liste.appendChild(eintrag);
-      });
-      block.appendChild(liste);
+  } else {
+    if (!saison.genugDaten) {
+      karte.appendChild(elementBauen("p", "hinweis",
+        "Für die Saison-Auswertung sind mindestens 2 Monate (60 Tage) Daten nötig. Für keines deiner Produkte liegen so " +
+        "viele Daten vor. Deshalb gibt es noch keinen Index."));
     }
-    karte.appendChild(block);
-  });
-  karte.appendChild(elementBauen("p", "klein",
-    "Der Index ist ein Anhaltspunkt. Kleine Datenmengen und die gleichmäßige Verteilung des Verkaufs auf die " +
-    "Tage zwischen zwei Besuchen machen die Werte ungenau."));
+    saison.produkte.forEach((p) => {
+      const block = elementBauen("div", "saison-produkt");
+      block.appendChild(elementBauen("h3", "saison-name", p.name));
+      if (!p.genugDaten) {
+        block.appendChild(elementBauen("p", "klein",
+          "Erst " + p.datentage + (p.datentage === 1 ? " Tag" : " Tage") + " Daten. Für die Saison-Auswertung fehlen noch " +
+          p.fehlendeTage + (p.fehlendeTage === 1 ? " Tag" : " Tage") + " (mindestens 2 Monate)."));
+      } else {
+        block.appendChild(elementBauen("p", "klein",
+          "Durchschnitt pro Monat: " + stueckFeinText(p.durchschnittProMonat) +
+          " · Verkauf der letzten 2 Monate: " + stueckFeinText(p.gesamt)));
+        const liste = elementBauen("ul", "saison-liste");
+        p.monate.forEach((m) => {
+          const klasse = m.index === null ? "" : m.index > 1 ? " saison-hoch" : m.index < 1 ? " saison-tief" : "";
+          const eintrag = elementBauen("li", "saison-eintrag" + klasse);
+          eintrag.appendChild(elementBauen("span", "saison-monat", AUSWERTUNG_MONATE[m.monat - 1] + " " + m.jahr));
+          eintrag.appendChild(elementBauen("span", "saison-wert", stueckFeinText(m.verkauf)));
+          eintrag.appendChild(elementBauen("span", "saison-index", m.index === null ? "Index n. v." : "Index " + indexText(m.index)));
+          liste.appendChild(eintrag);
+        });
+        block.appendChild(liste);
+      }
+      karte.appendChild(block);
+    });
+    karte.appendChild(elementBauen("p", "klein",
+      "Der Index ist ein Anhaltspunkt. Kleine Datenmengen und die gleichmäßige Verteilung des Verkaufs auf die " +
+      "Tage zwischen zwei Besuchen machen die Werte ungenau."));
+  }
+
+  // ----- Historie der letzten Saison-Auswertungen -----
+  if (Array.isArray(historie) && historie.length > 0) {
+    const hist = elementBauen("div", "saison-historie");
+    hist.appendChild(elementBauen("h3", "saison-historie-titel", "Frühere Saison-Auswertungen"));
+    hist.appendChild(elementBauen("p", "klein",
+      "Die letzten gespeicherten Auswertungen. Tippe auf eine, um sie zu öffnen."));
+    historie.slice().reverse().forEach((e) => {
+      const details = elementBauen("details", "saison-historie-eintrag");
+      const summary = elementBauen("summary", "saison-historie-kopf",
+        datumZeitAnzeigen(e.erstelltAm) + " · " + auswertungFensterText(e.fenster));
+      details.appendChild(summary);
+      (e.produkte || []).forEach((p) => {
+        const zeile = elementBauen("div", "saison-historie-produkt");
+        zeile.appendChild(elementBauen("div", "saison-historie-name", p.name));
+        zeile.appendChild(elementBauen("div", "klein",
+          "Gesamt: " + stueckFeinText(p.gesamt) + " · Ø pro Monat: " + stueckFeinText(p.durchschnittProMonat) + ": " +
+          (p.monate || []).map((m) => AUSWERTUNG_MONATE[m.monat - 1] + " " + m.jahr + ": " +
+            stueckFeinText(m.verkauf) + (m.index === null ? "" : " (Index " + indexText(m.index) + ")")).join(" · ")));
+        details.appendChild(zeile);
+      });
+      hist.appendChild(details);
+    });
+    karte.appendChild(hist);
+  }
   return karte;
 }
 
@@ -156,31 +228,15 @@ function auswertungHeatmapKarteBauen(heatmap) {
   const karte = elementBauen("section", "karte heatmap-karte");
   karte.appendChild(elementBauen("h2", "", "Heatmap: Verkauf nach Wochentag"));
   karte.appendChild(elementBauen("p", "klein",
-    "Geschätzter Verkauf je Wochentag. Zeilen sind Wochentage, Spalten sind Kalenderwochen oder Monate. " +
+    "Geschätzter Verkauf je Wochentag in den letzten 12 Monaten. Zeilen sind Wochentage, Spalten sind Monate. " +
     "Je dunkler die Farbe, desto mehr wurde geschätzt verkauft."));
-
-  const wahl = elementBauen("div", "auswahl-reihe");
-  [["woche", "Kalenderwochen"], ["monat", "Monate"]].forEach((eintrag) => {
-    const aktiv = eintrag[0] === heatmap.art;
-    const knopf = elementBauen("button", "auswahl-knopf" + (aktiv ? " aktiv" : ""), eintrag[1]);
-    knopf.type = "button";
-    knopf.setAttribute("aria-pressed", aktiv ? "true" : "false");
-    knopf.addEventListener("click", () => {
-      if (aktuellerBildschirm !== "auswertung") return;
-      auswertungHeatmapArt = eintrag[0];
-      auswertungNeuZeichnen();
-    });
-    wahl.appendChild(knopf);
-  });
-  karte.appendChild(wahl);
 
   karte.appendChild(elementBauen("p", "heatmap-hinweis",
     "Wichtig: Der Verkauf wird gleichmäßig auf die Tage zwischen zwei Besuchen verteilt. Wochentagsmuster sind " +
     "deshalb nur eine Schätzung und keine echten Verkaufszahlen pro Tag."));
 
   if (!heatmap.spalten || heatmap.spalten.length === 0 || heatmap.gesamt === 0) {
-    karte.appendChild(elementBauen("p", "hinweis",
-      "Keine Verkäufe in den letzten 12 " + (heatmap.art === "woche" ? "Kalenderwochen" : "Monaten") + "."));
+    karte.appendChild(elementBauen("p", "hinweis", "Keine Verkäufe in den letzten 12 Monaten."));
     return karte;
   }
 
@@ -263,9 +319,9 @@ function auswertungDiagrammKarteBauen(titel, canvasId, hinweis, diagrammText) {
 function auswertungDiagrammeKartenBauen(verlauf, produktAuswertung, vorhanden, zeitraumName) {
   const balken = auswertungProduktBalken(produktAuswertung);
   return [
-    auswertungDiagrammKarteBauen("Umsatz und Rohgewinn – letzte 12 Wochen", "diagramm-verlauf",
-      "Umsatz und Rohgewinn je Kalenderwoche in den letzten 12 Wochen bis heute. Der Verkauf wird gleichmäßig auf die Tage verteilt.",
-      verlauf.gesamt > 0 ? "" : "In den letzten 12 Wochen gibt es noch keine Verkäufe."),
+    auswertungDiagrammKarteBauen("Umsatz und Rohgewinn – letzte 12 Monate", "diagramm-verlauf",
+      "Umsatz und Rohgewinn je Kalendermonat in den letzten 12 Monaten bis heute. Der Verkauf wird gleichmäßig auf die Tage verteilt.",
+      verlauf.gesamt > 0 ? "" : "In den letzten 12 Monaten gibt es noch keine Verkäufe."),
     auswertungDiagrammKarteBauen("Verkaufte Stück je Produkt", "diagramm-produkte",
       "Verkaufte Stück je Produkt im Zeitraum " + zeitraumName + ". Produkte mit 0 Stück werden nicht angezeigt.",
       (!vorhanden || balken.length === 0) ? "Für diesen Zeitraum wurden keine Produkte verkauft." : "")
@@ -384,7 +440,7 @@ function auswertungReichweiteKarteBauen(fachListe, tempoTag) {
   return karte;
 }
 
-// Karten "Bestseller", "Ladenhüter" und "Marge pro Produkt" für den gewählten Zeitraum (Schritt 28).
+// Karten "Bestseller" und "Marge pro Produkt" für den gewählten Zeitraum.
 function auswertungProduktKartenBauen(produktAuswertung, vorhanden) {
   const karten = [];
   const keineDaten = !vorhanden || produktAuswertung.werte.length === 0;
@@ -392,55 +448,22 @@ function auswertungProduktKartenBauen(produktAuswertung, vorhanden) {
     ? "Noch keine Produkte angelegt."
     : "Für diesen Zeitraum gibt es keine abgeschlossenen Besuche.";
 
-  // ----- Bestseller: drei getrennte Rangfolgen -----
-  const bestseller = elementBauen("section", "karte");
-  bestseller.appendChild(elementBauen("h2", "", "Bestseller"));
+  // ----- Bestseller: drei getrennte Rangfolgen, auffällig mit Medaillen und Balken -----
+  const bestseller = elementBauen("section", "karte bestseller-karte");
+  bestseller.appendChild(elementBauen("h2", "", "🏆 Bestseller"));
   if (keineDaten) {
     bestseller.appendChild(elementBauen("p", "hinweis", hinweis));
   } else {
     bestseller.appendChild(elementBauen("p", "klein",
       "Drei Rangfolgen für diesen Zeitraum. Oben steht der jeweils beste Wert."));
-    bestseller.appendChild(auswertungRangfolgeBauen("Nach Stückzahl", produktAuswertung.rangfolgeStueck, (w) => stueckText(w.stueck)));
-    bestseller.appendChild(auswertungRangfolgeBauen("Nach Umsatz", produktAuswertung.rangfolgeUmsatz, (w) => euroText(w.umsatz)));
-    bestseller.appendChild(auswertungRangfolgeBauen("Nach Rohgewinn", produktAuswertung.rangfolgeRohgewinn, (w) => euroText(w.rohgewinn)));
+    bestseller.appendChild(auswertungRangfolgeBauen("Nach Stückzahl", produktAuswertung.rangfolgeStueck,
+      (w) => stueckText(w.stueck), (w) => w.stueck));
+    bestseller.appendChild(auswertungRangfolgeBauen("Nach Umsatz", produktAuswertung.rangfolgeUmsatz,
+      (w) => euroText(w.umsatz), (w) => w.umsatz));
+    bestseller.appendChild(auswertungRangfolgeBauen("Nach Rohgewinn", produktAuswertung.rangfolgeRohgewinn,
+      (w) => euroText(w.rohgewinn), (w) => w.rohgewinn));
   }
   karten.push(bestseller);
-
-  // ----- Ladenhüter -----
-  const ladenhueterKarte = elementBauen("section", "karte");
-  ladenhueterKarte.appendChild(elementBauen("h2", "", "Ladenhüter"));
-  if (keineDaten) {
-    ladenhueterKarte.appendChild(elementBauen("p", "hinweis", hinweis));
-  } else if (produktAuswertung.ladenhueter.length === 0) {
-    ladenhueterKarte.appendChild(elementBauen("p", "", "✅ Keine Ladenhüter gefunden."));
-    ladenhueterKarte.appendChild(elementBauen("p", "klein",
-      "Durchschnittsverkauf aller Produkte: " + stueckText(produktAuswertung.durchschnittStueck) + "."));
-  } else {
-    ladenhueterKarte.appendChild(elementBauen("p", "klein",
-      "Als Ladenhüter gelten Produkte ganz unten in der Rangfolge (unterste 20 Prozent) oder mit einem " +
-      "Verkauf unter der Hälfte des Durchschnitts. Durchschnittsverkauf: " +
-      stueckText(produktAuswertung.durchschnittStueck) + "."));
-    const liste = elementBauen("ul", "ladenhueter-liste");
-    produktAuswertung.ladenhueter.forEach((w) => {
-      const eintrag = elementBauen("li", "ladenhueter-eintrag");
-      eintrag.appendChild(elementBauen("div", "ladenhueter-name", "„" + w.name + "“"));
-      eintrag.appendChild(elementBauen("div", "klein",
-        stueckText(w.stueck) + " verkauft · " + euroText(w.umsatz) + " Umsatz · " +
-        euroText(w.rohgewinn) + " Rohgewinn · Marge " + (w.marge === null ? "n. v." : prozentText(w.marge))));
-      let grund;
-      if (w.unten && w.unterDurchschnitt) {
-        grund = "Ganz unten in der Rangfolge und weniger als die Hälfte des Durchschnitts.";
-      } else if (w.unten) {
-        grund = "Ganz unten in der Rangfolge (unterste 20 Prozent).";
-      } else {
-        grund = "Verkauf unter der Hälfte des Durchschnitts.";
-      }
-      eintrag.appendChild(elementBauen("div", "ladenhueter-grund", grund));
-      liste.appendChild(eintrag);
-    });
-    ladenhueterKarte.appendChild(liste);
-  }
-  karten.push(ladenhueterKarte);
 
   // ----- Marge pro Produkt -----
   const margeKarte = elementBauen("section", "karte");
@@ -476,6 +499,7 @@ async function auswertungZeigen(platz, meineNr) {
   let alleZeilen;
   let schwundRoh;
   let lagerDaten;
+  let saisonHistorie;
   try {
     faecher = await db.faecher.toArray();
     produkte = await db.produkte.toArray();
@@ -483,6 +507,7 @@ async function auswertungZeigen(platz, meineNr) {
     alleZeilen = await db.besuchszeilen.toArray();
     schwundRoh = await db.schwund.toArray();
     lagerDaten = await lagerDatenLaden();
+    saisonHistorie = await einstellungLesen("saison_historie");
   } catch (fehler) {
     if (meineNr !== auswertungZeichenNr) return;
     platz.textContent = "";
@@ -531,11 +556,15 @@ async function auswertungZeigen(platz, meineNr) {
   const tempoTag = (heute >= zeitraum.von && heute <= zeitraum.bis) ? heute : zeitraum.bis;
   const fachTempos = fachReichweiten(zeilen, produkte, faecher, tempoTag, 28);
   const saison = saisonAnalyse(zeilen, produkte, heute);
-  const heatmap = heatmapErmitteln(zeilen, heute, auswertungHeatmapArt, 12);
-  const verlauf = umsatzVerlaufErmitteln(zeilen, heute, "woche", 12);
+  const neueSaisonHistorie = saisonHistorieAktualisieren(saisonHistorie, saison, jetztAlsIso(), 12);
+  if (JSON.stringify(neueSaisonHistorie) !== JSON.stringify(Array.isArray(saisonHistorie) ? saisonHistorie : [])) {
+    einstellungSchreiben("saison_historie", neueSaisonHistorie).catch(() => {});
+  }
+  const heatmap = heatmapErmitteln(zeilen, heute, "monat", 12);
+  const verlauf = umsatzVerlaufErmitteln(zeilen, heute, "monat", 12);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
-  const einheit = auswertungArt === "woche" ? "Woche" : auswertungArt === "monat" ? "Monat" : "Jahr";
+  const einheit = auswertungArt === "monat" ? "Monat" : "Jahr";
 
   const meldungen = warnungenErmitteln(faecher, produkte, heute);
   auswertungDiagrammeEntsorgen();
@@ -545,11 +574,11 @@ async function auswertungZeigen(platz, meineNr) {
   const karte = elementBauen("section", "karte");
   karte.appendChild(elementBauen("h2", "", "Auswertungen"));
   karte.appendChild(elementBauen("p", "klein",
-    "Umsatz, Wareneinsatz und Gewinn nach Woche, Monat und Jahr. Der Verkauf zwischen zwei Besuchen " +
+    "Umsatz, Wareneinsatz und Gewinn nach Monat und Jahr. Der Verkauf zwischen zwei Besuchen " +
     "wird gleichmäßig auf die Tage verteilt."));
 
   const wahl = elementBauen("div", "auswahl-reihe");
-  [["woche", "Woche"], ["monat", "Monat"], ["jahr", "Jahr"]].forEach((eintrag) => {
+  [["monat", "Monat"], ["jahr", "Jahr"]].forEach((eintrag) => {
     const art = eintrag[0];
     const aktiv = art === auswertungArt;
     const knopf = elementBauen("button", "auswahl-knopf" + (aktiv ? " aktiv" : ""), eintrag[1]);
@@ -631,14 +660,12 @@ async function auswertungZeigen(platz, meineNr) {
   };
   wertZeile("Umsatz", euroText(kennzahlen.umsatz));
   wertZeile("Wareneinsatz", euroText(kennzahlen.wareneinsatz));
-  wertZeile("Rohgewinn", euroText(kennzahlen.rohgewinn));
+  wertZeile("Rohgewinn", euroText(kennzahlen.rohgewinn), "auswertung-summe");
   wertZeile("Marge", kennzahlen.marge === null ? "n. v." : prozentText(kennzahlen.marge));
-  wertZeile("Schwundkosten", euroText(kennzahlen.schwundkosten));
-  wertZeile("Gewinn nach Schwund", euroText(kennzahlen.gewinnNachSchwund), "auswertung-summe");
   karte.appendChild(liste);
   karte.appendChild(elementBauen("p", "klein",
     "Wareneinsatz = verkaufte Stück × Einkaufspreis. Rohgewinn = Umsatz − Wareneinsatz. " +
-    "Gewinn nach Schwund = Rohgewinn − Schwundkosten. Marge = Rohgewinn geteilt durch Umsatz."));
+    "Marge = Rohgewinn geteilt durch Umsatz."));
   platz.appendChild(karte);
 
   // ----- Karte: Vergleich mit Vorperiode und Vorjahr -----
@@ -686,13 +713,12 @@ async function auswertungZeigen(platz, meineNr) {
     vergleichZeile("Wareneinsatz", kennzahlen.wareneinsatz, k.wareneinsatz, block.wareneinsatz, false);
     vergleichZeile("Rohgewinn", kennzahlen.rohgewinn, k.rohgewinn, block.rohgewinn, false);
     vergleichZeile("Marge", kennzahlen.marge, k.marge, block.marge, true);
-    vergleichZeile("Gewinn nach Schwund", kennzahlen.gewinnNachSchwund, k.gewinnNachSchwund, block.gewinnNachSchwund, false);
     abschnitt.appendChild(listeV);
     vergleichKarte.appendChild(abschnitt);
   });
   platz.appendChild(vergleichKarte);
 
-  // ----- Bestseller, Ladenhüter und Marge pro Produkt (Schritt 28) -----
+  // ----- Bestseller und Marge pro Produkt -----
   auswertungProduktKartenBauen(produktAuswertung, kennzahlen.vorhanden).forEach((produktKarte) => {
     platz.appendChild(produktKarte);
   });
@@ -703,8 +729,8 @@ async function auswertungZeigen(platz, meineNr) {
   // ----- Verkaufstempo und Reichweite (Schritt 29) -----
   platz.appendChild(auswertungReichweiteKarteBauen(fachTempos, tempoTag));
 
-  // ----- Saison-Auswertung und Heatmap (Schritt 33) -----
-  platz.appendChild(auswertungSaisonKarteBauen(saison));
+  // ----- Saison-Auswertung (2 Monate) und Heatmap (Schritt 33) -----
+  platz.appendChild(auswertungSaisonKarteBauen(saison, neueSaisonHistorie));
   platz.appendChild(auswertungHeatmapKarteBauen(heatmap));
 
   // ----- Diagramme mit Chart.js (Schritt 34) -----

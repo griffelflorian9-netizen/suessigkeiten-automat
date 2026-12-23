@@ -78,7 +78,7 @@ async function aenderungenZeigen() {
   kopf.appendChild(elementBauen("h2", "", "Änderungsprotokoll"));
   if (eintraege.length === 0) {
     kopf.appendChild(elementBauen("p", "klein",
-      "Noch keine Änderungen erfasst. Sobald du Produkte, Fächer, Wareneingänge, Schwund oder Besuche speicherst, erscheint hier ein Eintrag."));
+      "Noch keine Änderungen erfasst. Sobald du Produkte, Fächer oder Besuche speicherst, erscheint hier ein Eintrag."));
     platz.appendChild(kopf);
     return;
   }

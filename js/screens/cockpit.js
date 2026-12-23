@@ -1,5 +1,5 @@
 // Cockpit (Startseite).
-// Zeigt die vier Kennzahlen-Kacheln (Umsatz diese Woche, Rohgewinn diesen Monat,
+// Zeigt die vier Kennzahlen-Kacheln (Umsatz gesamt, Gewinn gesamt,
 // Fächer unter Mindestbestand, letzte Kassendifferenz), die Top-3-Handlungsempfehlungen,
 // den Knopf "Neuer Besuch", bei Bedarf die Backup-Erinnerung und die Warnungen
 // zu Mindestbestand und MHD.
@@ -56,15 +56,13 @@ async function cockpitZeigen(platz, meineNr) {
   if (meineNr !== cockpitZeichenNr || aktuellerBildschirm !== "cockpit") return;
 
   const heute = heuteAlsIso();
-  const woche = wochenGrenzen(heute);
-  const monat = monatsGrenzen(heute);
 
   // Nur abgeschlossene Besuche zählen. Entwürfe und stornierte Besuche bleiben außen vor.
   const abgeschlosseneIds = new Set(besuche.filter((b) => b.status === "abgeschlossen").map((b) => b.id));
   const zeilenAbgeschlossen = zeilen.filter((z) => abgeschlosseneIds.has(z.besuch_id));
 
-  const umsatzWoche = umsatzImZeitraum(zeilenAbgeschlossen, woche.von, woche.bis);
-  const rohgewinnMonat = rohgewinnImZeitraum(zeilenAbgeschlossen, monat.von, monat.bis);
+  const umsatzAlle = umsatzGesamt(zeilenAbgeschlossen);
+  const gewinnAlle = rohgewinnGesamt(zeilenAbgeschlossen);
   const anzahlKnapp = faecherUnterMindestbestand(faecher, produkte);
   const anzahlBelegt = faecher.filter((f) => f.produkt_id !== null && f.produkt_id !== undefined).length;
   const letzte = letzteKassendifferenz(besuche);
@@ -112,16 +110,16 @@ async function cockpitZeigen(platz, meineNr) {
 
   const raster = elementBauen("div", "kacheln");
   raster.appendChild(cockpitKachelBauen(
-    "Umsatz diese Woche",
-    euroText(umsatzWoche),
-    "Woche " + datumAnzeigen(woche.von) + " – " + datumAnzeigen(woche.bis),
+    "Umsatz gesamt",
+    euroText(umsatzAlle),
+    "Alle abgeschlossenen Besuche zusammen",
     "#auswertung",
     false
   ));
   raster.appendChild(cockpitKachelBauen(
-    "Rohgewinn diesen Monat",
-    euroText(rohgewinnMonat),
-    "Umsatz minus Wareneinsatz · " + datumAnzeigen(monat.von) + " – " + datumAnzeigen(monat.bis),
+    "Gewinn gesamt",
+    euroText(gewinnAlle),
+    "Umsatz minus Wareneinsatz · alle Besuche",
     "#auswertung",
     false
   ));
@@ -165,7 +163,7 @@ async function cockpitZeigen(platz, meineNr) {
 
   platz.appendChild(warnungsKarteBauen("Warnungen", meldungen,
     meldungen.length > 0
-      ? "Fülle knappe Fächer beim nächsten Besuch auf und prüfe abgelaufene Ware im Automaten und im Lager."
+      ? "Fülle knappe Fächer beim nächsten Besuch auf und prüfe abgelaufene Ware im Automaten."
       : ""));
 }
 

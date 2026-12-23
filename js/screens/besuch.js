@@ -10,7 +10,7 @@
 // Schritt 3: Fächer auffüllen (Plus/Minus, "Auf Maximum", Kapazitätsgrenze).
 // Schritt 4 (dieser Stand): Zusammenfassung, Plausibilitätsprüfung (checks.js) und Speichern.
 // Mit dem Speichern wird der Besuch festgeschrieben und der Bestand jedes Fachs aktualisiert.
-// Die Lagerprüfung kam in Schritt 16, das Erfassen von Schwund in Schritt 17.
+// Lagerprüfung und Schwund-Erfassung wurden entfernt: Es gibt nur noch Bestand, Kasse, Auffüllen und Abschluss.
 
 const BESUCH_SCHRITTE = ["Bestand zählen", "Kasse leeren", "Auffüllen", "Abschluss"];
 
@@ -62,9 +62,11 @@ async function besuchStartZeigen(meldung) {
   const meineNr = ++besuchZeichenNr;
   let faecher;
   let besuche;
+  let zeilen;
   try {
     faecher = await db.faecher.toArray();
     besuche = await db.besuche.toArray();
+    zeilen = await db.besuchszeilen.toArray();
   } catch (fehler) {
     platz.textContent = "";
     platz.appendChild(elementBauen("p", "hinweis", "Der Besuch konnte nicht geladen werden: " + fehler.message));
@@ -75,9 +77,10 @@ async function besuchStartZeigen(meldung) {
   faecher.sort((a, b) => a.nummer - b.nummer);
   const belegt = faecher.filter((f) => f.produkt_id !== null);
   const leere = faecher.filter((f) => f.produkt_id === null);
-  const letzter = besuche
+  const abgeschlossene = besuche
     .filter((b) => b.status === "abgeschlossen")
-    .sort((a, b) => (a.datum_zeit < b.datum_zeit ? 1 : -1))[0];
+    .sort((a, b) => (a.datum_zeit !== b.datum_zeit ? (a.datum_zeit < b.datum_zeit ? 1 : -1) : b.id - a.id));
+  const letzter = abgeschlossene[0];
 
   fotoAdressenAlleFreigeben();
   platz.textContent = "";
@@ -124,6 +127,36 @@ async function besuchStartZeigen(meldung) {
   karte.appendChild(start);
   karte.appendChild(fehler);
   platz.appendChild(karte);
+
+  // ----- Historie: gespeicherte Besuche ansehen und bearbeiten -----
+  if (abgeschlossene.length > 0) {
+    const historieKarte = elementBauen("section", "karte besuch-historie");
+    historieKarte.appendChild(elementBauen("h2", "", "Historie"));
+    historieKarte.appendChild(elementBauen("p", "klein",
+      "Deine letzten Besuche. Tippe auf einen Besuch, um ihn anzusehen oder zu bearbeiten."));
+    const liste = elementBauen("div", "protokoll-liste");
+    abgeschlossene.slice(0, 8).forEach((b) => {
+      const summen = besuchSummen(zeilen.filter((z) => z.besuch_id === b.id));
+      const eintrag = elementBauen("button", "protokoll-eintrag");
+      eintrag.type = "button";
+      eintrag.setAttribute("aria-label", "Besuch vom " + datumZeitAnzeigen(b.datum_zeit) + " ansehen oder bearbeiten");
+      eintrag.appendChild(elementBauen("div", "protokoll-kopf", datumZeitAnzeigen(b.datum_zeit)));
+      eintrag.appendChild(elementBauen("div", "protokoll-zeile",
+        "Verkauf: " + summen.verkaufStueck + " Stück · " + euroText(summen.umsatz)));
+      eintrag.appendChild(elementBauen("div", "protokoll-zeile klein",
+        "Kassendifferenz: " + (typeof b.kassendifferenz === "number"
+          ? (b.kassendifferenz > 0 ? "+" : "") + euroText(b.kassendifferenz)
+          : "–") + " · bearbeiten ›"));
+      eintrag.addEventListener("click", () => protokollBesuchOeffnen(b.id));
+      liste.appendChild(eintrag);
+    });
+    historieKarte.appendChild(liste);
+    if (abgeschlossene.length > 8) {
+      historieKarte.appendChild(elementBauen("p", "klein",
+        "Angezeigt werden die letzten 8 von " + abgeschlossene.length + " Besuchen. Alle findest du im Besuchsprotokoll."));
+    }
+    platz.appendChild(historieKarte);
+  }
 }
 
 // Legt den Entwurf an: ein Besuch und pro belegtem Fach eine Zeile mit dem erwarteten Bestand.
@@ -238,17 +271,6 @@ async function besuchSchrittZeigen(besuchId) {
     return;
   }
 
-  // Schritt 3 prüft beim Auffüllen, ob das Lager reicht.
-  let lagerDaten = null;
-  if (schritt === 3) {
-    try {
-      lagerDaten = await lagerDatenLaden();
-    } catch (fehler) {
-      lagerDaten = null;   // ohne Lagerdaten geht das Auffüllen trotzdem, nur ohne Lagerwarnung
-    }
-    if (meineNr !== besuchZeichenNr || aktuellerBildschirm !== "besuch") return;
-  }
-
   // Schritt 3 zeigt Auffüllvorschläge (Schritt 31): Verkaufstempo, Median der Besuchsabstände,
   // Sicherheitsfaktor. Als Bestand zählt der in Schritt 1 gezählte Ist-Bestand.
   let auffuellDaten = null;
@@ -347,7 +369,7 @@ async function besuchSchrittZeigen(besuchId) {
   } else if (schritt === 2) {
     besuchSchrittZweiBauen(platz, besuch, kasse, weiter);
   } else if (schritt === 3) {
-    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten, auffuellDaten);
+    besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, auffuellDaten);
   } else {
     besuchSchrittVierBauen(platz, besuch, abschluss);
   }
@@ -658,8 +680,6 @@ function besuchSchrittZweiBauen(platz, besuch, kasse, weiterKnopf) {
   summe.appendChild(elementBauen("span", "", "Erwartet in der Kasse"));
   summe.appendChild(elementBauen("span", "betrag", euroText(kasse.erwartet)));
   erwartetKarte.appendChild(summe);
-  erwartetKarte.appendChild(elementBauen("p", "klein",
-    "Schwund (z. B. abgelaufene Ware) kannst du in Schritt 3 erfassen. Er mindert den Verkauf und damit das erwartete Bargeld hier."));
   platz.appendChild(erwartetKarte);
 
   // ----- Karte 2: Was hast du entnommen? -----
@@ -719,7 +739,7 @@ function besuchSchrittZweiBauen(platz, besuch, kasse, weiterKnopf) {
       const grenze = kassentoleranzGrenze(kasse.erwartet, kasse.toleranzProzent, kasse.toleranzEuro);
       ergebnis.appendChild(elementBauen("p", "warnung",
         "Die Differenz ist größer als üblich (Toleranz: " + euroText(grenze) + "). Bitte zähle das Geld noch einmal. " +
-        "Mögliche Gründe: Zählfehler, nicht erfasster Schwund, vergessene Auffüllung, Rückgabe oder Diebstahl."));
+        "Mögliche Gründe: Zählfehler, vergessene Auffüllung, Rückgabe oder Diebstahl."));
     }
 
     const gesamt = kassendifferenzKumuliert(kasse.bisherigeDifferenzen.concat([differenz]));
@@ -766,12 +786,10 @@ function besuchAuffuellmengeSpeichern(zeile, menge) {
     });
 }
 
-function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, lagerDaten, auffuellDaten) {
+function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, auffuellDaten) {
   platz.appendChild(elementBauen("p", "klein",
     "Wie viele Stück legst du in jedes Fach? Mit + und − stellst du die Menge ein. „Auf Maximum“ füllt das Fach bis zur Kapazität auf. " +
-    "Darunter kannst du Schwund (z. B. abgelaufene Ware) erfassen und das MHD aktualisieren."));
-  platz.appendChild(elementBauen("p", "klein",
-    "Schwund zählt nicht als Verkauf und mindert das erwartete Bargeld. Prüfe in Schritt 2, ob die Kassendifferenz noch stimmt."));
+    "Darunter kannst du das MHD aktualisieren."));
 
   const vorschlagNachFach = {};
   if (auffuellDaten) {
@@ -788,31 +806,9 @@ function besuchSchrittDreiBauen(platz, zeilen, faecherNachId, produkteNachId, la
   summe.setAttribute("role", "status");
   platz.appendChild(summe);
 
-  // Hinweis, wenn das Lager für die geplante Auffüllung nicht reicht (nur eine Warnung, kein Verbot).
-  const lagerHinweis = elementBauen("div", "lager-hinweis");
-  lagerHinweis.setAttribute("role", "status");
-  platz.appendChild(lagerHinweis);
-
-  function lagerAktualisieren() {
-    lagerHinweis.textContent = "";
-    if (!lagerDaten || !lagerDaten.aktiv) return;
-    const summen = {};
-    zeilen.forEach((z) => { summen[z.produkt_id] = (summen[z.produkt_id] || 0) + (z.auffuellmenge || 0); });
-    Object.keys(summen).forEach((id) => {
-      if (summen[id] <= 0) return;
-      const produkt = produkteNachId[id];
-      pruefeAuffuellungGegenLager(produkt ? produkt.name : "(unbekanntes Produkt)", summen[id], lagerBestandVon(lagerDaten, Number(id)))
-        .forEach((m) => {
-          lagerHinweis.appendChild(elementBauen("p", "warnung",
-            m.text + " Du kannst trotzdem weitermachen. Trage dann den Wareneingang unter „Lager“ nach."));
-        });
-    });
-  }
-
   function summeAktualisieren() {
     const gesamt = zeilen.reduce((a, z) => a + (z.auffuellmenge || 0), 0);
     summe.textContent = "Insgesamt auffüllen: " + gesamt + " Stück";
-    lagerAktualisieren();
   }
 
   zeilen.forEach((zeile) => {
@@ -894,96 +890,7 @@ function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung, vorschlag)
   hinweis.setAttribute("role", "alert");
   koerper.appendChild(hinweis);
 
-  // ----- Schwund (optional) -----
-  const schwundBox = elementBauen("div", "schwund-box");
-  schwundBox.appendChild(elementBauen("h3", "schwund-titel", "Schwund (optional)"));
-  schwundBox.appendChild(elementBauen("p", "klein",
-    "Abgelaufene oder beschädigte Ware aus diesem Fach. Schwund zählt nicht als Verkauf."));
-
-  const schwundMenge = elementBauen("input", "eingabe");
-  schwundMenge.type = "text";
-  schwundMenge.inputMode = "numeric";
-  schwundMenge.autocomplete = "off";
-  schwundMenge.value = String(zeile.schwund_menge || 0);
-  schwundMenge.setAttribute("aria-label", "Schwundmenge Fach " + fach.nummer);
-  schwundBox.appendChild(feldBauen("Schwundmenge (Stück)", schwundMenge));
-
-  const schwundGrund = elementBauen("select", "eingabe");
-  SCHWUND_GRUENDE.forEach((g) => {
-    const option = elementBauen("option", "", g);
-    option.value = g;
-    schwundGrund.appendChild(option);
-  });
-  schwundGrund.value = zeile.schwund_grund && SCHWUND_GRUENDE.includes(zeile.schwund_grund)
-    ? zeile.schwund_grund
-    : SCHWUND_GRUENDE[0];
-  schwundBox.appendChild(feldBauen("Grund", schwundGrund));
-
-  const schwundHinweis = elementBauen("p", "klein warnung-text");
-  schwundHinweis.setAttribute("role", "alert");
-  schwundBox.appendChild(schwundHinweis);
-  const verkaufInfo = elementBauen("p", "klein");
-  schwundBox.appendChild(verkaufInfo);
-  koerper.appendChild(schwundBox);
-
-  function schwundAnzeigeAktualisieren() {
-    const mengeSchwund = zeile.schwund_menge || 0;
-    const rohVerkauf = zeile.bestand_erwartet - mengeSchwund - zeile.bestand_ist;
-    if (mengeSchwund === 0) {
-      verkaufInfo.textContent = "Ohne Schwund: Verkauf " + Math.max(0, rohVerkauf) + " Stück.";
-    } else if (rohVerkauf < 0) {
-      verkaufInfo.textContent = "Verkauf: 0 Stück. Du hast " + (-rohVerkauf) +
-        " Stück mehr gezählt als erwartet. Die Prüfung im Abschluss meldet das als Warnung.";
-    } else {
-      verkaufInfo.textContent = "Verkauf nach Abzug von Schwund: " + rohVerkauf + " Stück.";
-    }
-  }
-
-  function zeileSchwundSpeichern(neuMenge, neuerGrund) {
-    zeile.schwund_menge = neuMenge;
-    zeile.schwund_grund = neuerGrund;
-    besuchSpeicherKette = besuchSpeicherKette
-      .then(() => db.besuchszeilen.update(zeile.id, { schwund_menge: neuMenge, schwund_grund: neuerGrund }))
-      .catch((fehler) => {
-        alert("Der Schwund konnte nicht gespeichert werden: " + fehler.message);
-      });
-  }
-
-  function schwundMengeSetzen(text) {
-    if (text === "") {
-      schwundHinweis.textContent = "";
-      return;   // beim Verlassen des Feldes wird die gespeicherte Menge wieder angezeigt
-    }
-    if (!/^\d+$/.test(text)) {
-      schwundHinweis.textContent = "Bitte gib eine ganze Zahl ein.";
-      return;
-    }
-    let wert = Number(text);
-    if (wert > zeile.bestand_erwartet) {
-      wert = zeile.bestand_erwartet;
-      schwundHinweis.textContent = "Es waren nur " + zeile.bestand_erwartet +
-        " Stück als Bestand erwartet. Die Menge wurde auf " + wert + " begrenzt.";
-      schwundMenge.value = String(wert);
-    } else {
-      schwundHinweis.textContent = "";
-    }
-    if (wert !== (zeile.schwund_menge || 0) || schwundGrund.value !== zeile.schwund_grund) {
-      zeileSchwundSpeichern(wert, schwundGrund.value);
-    }
-    schwundAnzeigeAktualisieren();
-  }
-
-  schwundMenge.addEventListener("input", () => schwundMengeSetzen(schwundMenge.value.trim()));
-  schwundMenge.addEventListener("blur", () => {
-    schwundHinweis.textContent = "";
-    schwundMenge.value = String(zeile.schwund_menge || 0);
-    schwundAnzeigeAktualisieren();
-  });
-  schwundGrund.addEventListener("change", () => {
-    zeileSchwundSpeichern(zeile.schwund_menge || 0, schwundGrund.value);
-  });
-
-  // ----- MHD aktualisieren (optional) -----
+    // ----- MHD aktualisieren (optional) -----
   const mhdBox = elementBauen("div", "schwund-box");
   mhdBox.appendChild(elementBauen("h3", "schwund-titel", "MHD aktualisieren (optional)"));
   if (!produkt) {
@@ -1092,7 +999,6 @@ function besuchAuffuellkarteBauen(zeile, fach, produkt, beiAenderung, vorschlag)
   const gesperrt = platzFrei === 0;
   eingabe.disabled = gesperrt;
   anzeigeAktualisieren();
-  schwundAnzeigeAktualisieren();
   return karte;
 }
 
@@ -1164,22 +1070,6 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
   const entnommen = besuch.bargeld_entnommen;
   const differenz = kassendifferenz(entnommen, kasse.erwartet);
 
-  // Reicht das Lager für die Auffüllung? (Summe je Produkt, nur wenn die Lagerprüfung eingeschaltet ist)
-  const lagerListe = [];
-  if (lagerDaten.aktiv) {
-    const summen = {};
-    const namen = {};
-    posten.forEach((p) => {
-      summen[p.produktId] = (summen[p.produktId] || 0) + p.auffuellung;
-      namen[p.produktId] = p.produktName;
-    });
-    Object.keys(summen).forEach((id) => {
-      if (summen[id] > 0) {
-        lagerListe.push({ produktName: namen[id], auffuellSumme: summen[id], bestand: lagerBestandVon(lagerDaten, Number(id)) });
-      }
-    });
-  }
-
   const meldungen = besuchPruefen({
     besuchZeitMs: new Date(besuch.datum_zeit).getTime(),
     jetztMs: Date.now(),
@@ -1187,8 +1077,7 @@ async function besuchAbschlussBerechnen(besuch, zeilen, faecherNachId, produkteN
     vorigerTag: kasse.vorigerTag,
     heute: heuteAlsIso(),
     kasse: { differenz: differenz, erwartet: kasse.erwartet, toleranzProzent: kasse.toleranzProzent, toleranzEuro: kasse.toleranzEuro },
-    posten: posten,
-    lager: lagerListe
+    posten: posten
   });
 
   return {
@@ -1258,28 +1147,6 @@ function besuchSchrittVierBauen(platz, besuch, daten) {
   fuellKarte.appendChild(elementBauen("div", "kasse-summe",
     "")).appendChild(elementBauen("span", "", "Gesamt aufgefüllt: " + daten.auffuellGesamt + " Stück"));
   platz.appendChild(fuellKarte);
-
-  // ----- Schwund -----
-  const schwundPosten = daten.posten.filter((p) => p.schwund > 0);
-  const schwundKarte = elementBauen("section", "karte");
-  schwundKarte.appendChild(elementBauen("h2", "", "Schwund"));
-  if (schwundPosten.length === 0) {
-    schwundKarte.appendChild(elementBauen("p", "klein", "In diesem Besuch wurde kein Schwund erfasst."));
-  } else {
-    const schwundListe = elementBauen("ul", "kasse-posten");
-    schwundPosten.forEach((p) => {
-      const eintrag = elementBauen("li");
-      const zeile = elementBauen("div", "kasse-zeile");
-      zeile.appendChild(elementBauen("span", "", "Fach " + p.fachNummer + " · " + p.produktName));
-      zeile.appendChild(elementBauen("span", "kasse-wert", "−" + p.schwund + " Stück · " + p.schwundGrund));
-      eintrag.appendChild(zeile);
-      schwundListe.appendChild(eintrag);
-    });
-    schwundKarte.appendChild(schwundListe);
-    schwundKarte.appendChild(elementBauen("div", "kasse-summe", ""))
-      .appendChild(elementBauen("span", "", "Schwund gesamt: " + daten.schwundGesamt + " Stück"));
-  }
-  platz.appendChild(schwundKarte);
 
   // ----- Hinweise und Prüfungen -----
   const fehlerListe = daten.meldungen.filter((m) => m.stufe === "fehler");
@@ -1383,7 +1250,7 @@ async function besuchAbschliessen(besuchId, notizText) {
     }
   }
 
-  await db.transaction("rw", db.besuche, db.besuchszeilen, db.faecher, db.schwund, async () => {
+  await db.transaction("rw", db.besuche, db.besuchszeilen, db.faecher, async () => {
     const aktuell = await db.besuche.get(besuchId);
     if (!aktuell || aktuell.status !== "Entwurf") throw new Error("Dieser Besuch wurde bereits gespeichert.");
 
@@ -1399,19 +1266,7 @@ async function besuchAbschliessen(besuchId, notizText) {
         schwund_menge: p.schwund,
         schwund_grund: p.schwundGrund
       });
-      // Schwund im Automaten als eigenen Eintrag festhalten (mit Verweis auf den Besuch).
-      if (p.schwund > 0) {
-        await db.schwund.add({
-          datum: p.bis,
-          produkt_id: p.produktId,
-          fach_id: p.fachId,
-          menge: p.schwund,
-          grund: p.schwundGrund,
-          ort: "Automat",
-          besuch_id: besuchId
-        });
-      }
-      // Neuer Bestand im Fach = gezählt + aufgefüllt
+          // Neuer Bestand im Fach = gezählt + aufgefüllt
       await db.faecher.update(p.fachId, { bestand_aktuell: bestandNachBesuch(p.ist, p.auffuellung) });
     }
 
@@ -1427,6 +1282,6 @@ async function besuchAbschliessen(besuchId, notizText) {
   // Eintrag ins Änderungsprotokoll (der Besuch ist neu und abgeschlossen).
   await protokollSchreiben("Besuch", besuchId, "neu", null,
     "Datum: " + datumZeitAnzeigen(besuch.datum_zeit) + "; Verkauf: " + daten.verkaufGesamt + " Stück; Umsatz: " +
-    euroText(daten.umsatzGesamt) + "; Auffüllung: " + daten.auffuellGesamt + " Stück; Schwund: " +
-    daten.schwundGesamt + " Stück; Kassendifferenz: " + (daten.differenz > 0 ? "+" : "") + euroText(daten.differenz), "");
+    euroText(daten.umsatzGesamt) + "; Auffüllung: " + daten.auffuellGesamt + " Stück; Kassendifferenz: " +
+    (daten.differenz > 0 ? "+" : "") + euroText(daten.differenz), "");
 }

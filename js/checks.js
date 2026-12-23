@@ -179,7 +179,7 @@ function pruefeMhd(produktName, mhdIso, heuteIso) {
   if (tage < 0) {
     return [pruefMeldung("warnung", "mhd-abgelaufen",
       "„" + produktName + "“: Das MHD (" + pruefDatum(mhdIso) + ") ist seit " + (-tage) +
-      (tage === -1 ? " Tag" : " Tagen") + " abgelaufen. Bitte prüfe die Ware im Automaten und im Lager.")];
+      (tage === -1 ? " Tag" : " Tagen") + " abgelaufen. Bitte prüfe die Ware im Automaten.")];
   }
   if (tage < MHD_WARNTAGE) {
     return [pruefMeldung("hinweis", "mhd-bald",
@@ -192,8 +192,6 @@ function pruefeMhd(produktName, mhdIso, heuteIso) {
 // ---------- Top-3-Handlungsempfehlungen (Cockpit, Spezifikation 9.8) ----------
 
 const EMPFEHLUNG_REICHWEITE_TAGE = 5;        // Reichweite unter 5 Tagen: Empfehlung
-const EMPFEHLUNG_LADENHUETER_WOCHEN = 3;     // 3 Wochen unter Durchschnitt: Ladenhüter-Tendenz
-const EMPFEHLUNG_LADENHUETER_ANTEIL = 0.5;   // weniger als die Hälfte des Durchschnitts
 
 function empfehlungBauen(prioritaet, dringlichkeit, code, text, ziel) {
   return { prioritaet: prioritaet, dringlichkeit: dringlichkeit, code: code, text: text, ziel: ziel };
@@ -289,28 +287,7 @@ function empfehlungenErmitteln(d) {
       "). Zähle das Geld beim nächsten Besuch noch einmal.", "#protokoll"));
   }
 
-  // ----- Priorität 4: Produkt seit 3 Wochen unter Durchschnitt (Ladenhüter-Tendenz) -----
-  const imFach = {};
-  faecher.forEach((f) => {
-    if (f.produkt_id !== null && f.produkt_id !== undefined) imFach[f.produkt_id] = true;
-  });
-  const vonTag = tagNummerZuDatum(tagNummer(heute) - (EMPFEHLUNG_LADENHUETER_WOCHEN * 7 - 1));
-  const kandidaten = produkte
-    .filter((p) => p.name !== "__TEST__" && p.aktiv !== false)
-    .map((p) => ({ produkt: p, stueck: verkaufStueckImZeitraum(zeilen, p.id, vonTag, heute) }))
-    .filter((k) => imFach[k.produkt.id] || k.stueck > 0);
-  if (kandidaten.length >= 2) {
-    const durchschnitt = kandidaten.reduce((a, k) => a + k.stueck, 0) / kandidaten.length;
-    if (durchschnitt > 0) {
-      kandidaten.forEach((k) => {
-        if (k.stueck >= EMPFEHLUNG_LADENHUETER_ANTEIL * durchschnitt) return;
-        alle.push(empfehlungBauen(4, durchschnitt - k.stueck, "ladenhueter",
-          "„" + k.produkt.name + "“ läuft schlecht: In den letzten 3 Wochen nur " + pruefZahl(k.stueck) +
-          " Stück verkauft, weniger als die Hälfte des Durchschnitts (" + pruefZahl(durchschnitt) +
-          " Stück). Prüfe, ob ein anderes Produkt besser in die Fächer passt.", "#auswertung"));
-      });
-    }
-  }
+  // ----- Priorität 4 (Ladenhüter) wurde entfernt -----
 
   // ----- Priorität 5: Backup überfällig -----
   const backup = d.backup;

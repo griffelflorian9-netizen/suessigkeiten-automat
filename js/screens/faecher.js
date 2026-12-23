@@ -215,7 +215,7 @@ async function faecherFormularZeigen(fachId) {
       tauschHinweis.textContent =
         "Laut App liegen noch " + fach.bestand_aktuell + " Stück „" + aktuellesProdukt.name +
         "“ im Fach. Nach dem Tausch zählt die App nur noch den Bestand des neuen Produkts. " +
-        "Nimm die alten Stück aus dem Fach und buche sie später im Lager wieder ein oder erfasse sie als Schwund.";
+        "Nimm die alten Stück aus dem Fach, bevor du das neue Produkt einlegst.";
       tauschHinweis.hidden = false;
     } else {
       tauschHinweis.hidden = true;

@@ -9,6 +9,7 @@ let protokollPlatz = null;
 let protokollMeldung = "";
 let protokollDetailMeldung = "";
 let protokollZeichenNr = 0;
+let protokollStartBesuchId = null;   // von der Historie im Besuch: diesen Besuch direkt öffnen
 
 bildschirmRegistrieren("protokoll", {
   titel: "Besuchsprotokoll",
@@ -16,9 +17,26 @@ bildschirmRegistrieren("protokoll", {
   zeichnen: function (platz) {
     protokollPlatz = platz;
     protokollMeldung = "";
+    if (protokollStartBesuchId !== null) {
+      const id = protokollStartBesuchId;
+      protokollStartBesuchId = null;
+      protokollDetailZeigen(id);
+      return;
+    }
     protokollListeZeigen();
   }
 });
+
+// Öffnet einen gespeicherten Besuch direkt in der Detailansicht (für die Historie unter „Besuch“).
+function protokollBesuchOeffnen(besuchId) {
+  protokollDetailMeldung = "";
+  if (aktuellerBildschirm === "protokoll") {
+    protokollDetailZeigen(besuchId);
+    return;
+  }
+  protokollStartBesuchId = besuchId;
+  location.hash = "#protokoll";
+}
 
 // Differenz mit Vorzeichen, z. B. "+1,00 €", "-5,00 €" oder "0,00 €". Ohne Wert: "–".
 function protokollDifferenzText(differenz) {
@@ -212,8 +230,7 @@ async function protokollDetailZeigen(besuchId) {
   const listeU = elementBauen("ul", "kasse-posten");
   [
     ["Verkauf", summen.verkaufStueck + " Stück · " + euroText(summen.umsatz)],
-    ["Aufgefüllt", summen.auffuellStueck + " Stück"],
-    ["Schwund", summen.schwundStueck + " Stück"]
+    ["Aufgefüllt", summen.auffuellStueck + " Stück"]
   ].forEach(([name, wert]) => {
     const eintrag = elementBauen("li");
     const zeile = elementBauen("div", "kasse-zeile");
@@ -260,9 +277,6 @@ async function protokollDetailZeigen(besuchId) {
       if (typeof z.bestand_erwartet === "number") teile.push("erwartet " + z.bestand_erwartet);
       if (typeof z.bestand_ist === "number") teile.push("gezählt " + z.bestand_ist);
       if (z.auffuellmenge > 0) teile.push("aufgefüllt +" + z.auffuellmenge);
-      if (z.schwund_menge > 0) {
-        teile.push("Schwund " + z.schwund_menge + (z.schwund_grund ? " (" + z.schwund_grund + ")" : ""));
-      }
       if (teile.length > 0) eintrag.appendChild(elementBauen("div", "klein", teile.join(" · ")));
 
       const preise = [];
@@ -287,7 +301,7 @@ async function protokollDetailZeigen(besuchId) {
     aktionKarte.appendChild(elementBauen("h2", "", "Aktionen"));
 
     aktionKarte.appendChild(elementBauen("p", "klein",
-      "Korrigieren: Du kannst gezählten Bestand, Auffüllung, Schwund, entnommenes Bargeld und Notiz ändern. " +
+      "Korrigieren: Du kannst gezählten Bestand, Auffüllung, entnommenes Bargeld und Notiz ändern. " +
       "Die App rechnet den Besuch neu. Ändert sich dadurch der Bestand nach dem Besuch, rechnet sie auch alle Folgebesuche neu. " +
       "Für jede Korrektur ist eine Begründung nötig."));
     const korrigieren = elementBauen("button", "knopf knopf-hell", "Besuch korrigieren");
@@ -297,8 +311,7 @@ async function protokollDetailZeigen(besuchId) {
 
     if (istLetzter) {
       aktionKarte.appendChild(elementBauen("p", "klein",
-        "Stornieren bedeutet: Der Besuch bleibt im Protokoll sichtbar, zählt aber nicht mehr. Die Fachbestände gehen auf den Stand vor diesem Besuch zurück, " +
-        "die Auffüllung wird im Lager zurückgebucht und die Schwund-Einträge dieses Besuchs werden entfernt."));
+        "Stornieren bedeutet: Der Besuch bleibt im Protokoll sichtbar, zählt aber nicht mehr. Die Fachbestände gehen auf den Stand vor diesem Besuch zurück."));
 
       const meldung = elementBauen("p", "meldung");
       meldung.setAttribute("role", "alert");
@@ -311,9 +324,7 @@ async function protokollDetailZeigen(besuchId) {
           "Diesen Besuch stornieren?\n\n" +
           "Der Besuch bleibt im Protokoll sichtbar, zählt aber nicht mehr.\n\n" +
           "• Verkauf rückgängig: " + summen.verkaufStueck + " Stück (" + euroText(summen.umsatz) + ")\n" +
-          "• Auffüllung aus dem Lager wird zurückgebucht: " + summen.auffuellStueck + " Stück\n" +
-          "• Fachbestände gehen auf den Stand vor diesem Besuch zurück\n" +
-          "• Schwund-Einträge dieses Besuchs werden entfernt\n\n" +
+          "• Fachbestände gehen auf den Stand vor diesem Besuch zurück\n\n" +
           "Das lässt sich nicht rückgängig machen."
         );
         if (!sicher) return;
@@ -395,7 +406,7 @@ function protokollHistorieVerkauf(historie, produktId) {
 // Kurztext eines Besuchs für das Änderungsprotokoll.
 function protokollBesuchText(summen, bargeld, erwartet, differenz) {
   return "Verkauf: " + summen.verkaufStueck + " Stück; Umsatz: " + euroText(summen.umsatz) +
-    "; Auffüllung: " + summen.auffuellStueck + " Stück; Schwund: " + summen.schwundStueck + " Stück; Entnommen: " +
+    "; Auffüllung: " + summen.auffuellStueck + " Stück; Entnommen: " +
     (typeof bargeld === "number" ? euroText(bargeld) : "–") + "; Erwartet: " +
     (typeof erwartet === "number" ? euroText(erwartet) : "–") + "; Kassendifferenz: " + protokollDifferenzText(differenz);
 }
@@ -747,28 +758,8 @@ async function protokollKorrekturZeigen(besuchId) {
     fuellFeld.setAttribute("aria-label", "Aufgefüllt Fach " + fachNr);
     box.appendChild(feldBauen("Aufgefüllt (Stück)", fuellFeld));
 
-    const schwundFeld = elementBauen("input", "eingabe");
-    schwundFeld.type = "text";
-    schwundFeld.inputMode = "numeric";
-    schwundFeld.autocomplete = "off";
-    schwundFeld.value = String(zeile.schwund_menge || 0);
-    schwundFeld.setAttribute("aria-label", "Schwund Fach " + fachNr);
-    box.appendChild(feldBauen("Schwund (Stück)", schwundFeld));
-
-    const grundFeld = elementBauen("select", "eingabe");
-    SCHWUND_GRUENDE.forEach((g) => {
-      const option = elementBauen("option", "", g);
-      option.value = g;
-      grundFeld.appendChild(option);
-    });
-    grundFeld.value = zeile.schwund_grund && SCHWUND_GRUENDE.includes(zeile.schwund_grund)
-      ? zeile.schwund_grund
-      : SCHWUND_GRUENDE[0];
-    grundFeld.setAttribute("aria-label", "Schwund-Grund Fach " + fachNr);
-    box.appendChild(feldBauen("Grund für Schwund", grundFeld));
-
     faecherKarte.appendChild(box);
-    eingaben.push({ zeile: zeile, fach: fach, fachNr: fachNr, istFeld: istFeld, fuellFeld: fuellFeld, schwundFeld: schwundFeld, grundFeld: grundFeld });
+    eingaben.push({ zeile: zeile, fach: fach, fachNr: fachNr, istFeld: istFeld, fuellFeld: fuellFeld });
   });
   if (zeilen.length === 0) faecherKarte.appendChild(elementBauen("p", "klein", "Zu diesem Besuch sind keine Fächer gespeichert."));
   platz.appendChild(faecherKarte);
@@ -803,7 +794,7 @@ async function protokollKorrekturZeigen(besuchId) {
   bgrFeld.maxLength = 300;
   bgrFeld.setAttribute("aria-label", "Begründung der Korrektur");
   bgrKarte.appendChild(feldBauen("Warum korrigierst du diesen Besuch?", bgrFeld,
-    "Pflicht. Zum Beispiel: Zählfehler bei Fach 2, Schwund vergessen, Bargeld falsch gezählt."));
+    "Pflicht. Zum Beispiel: Zählfehler bei Fach 2, Auffüllung vergessen, Bargeld falsch gezählt."));
   platz.appendChild(bgrKarte);
 
   const meldung = elementBauen("p", "meldung");
@@ -842,20 +833,7 @@ async function protokollKorrekturZeigen(besuchId) {
         e.fuellFeld.focus();
         return;
       }
-      const schwundText = e.schwundFeld.value.trim();
-      if (!/^\d+$/.test(schwundText)) {
-        meldung.textContent = "Fach " + e.fachNr + ": Bitte gib beim Schwund eine ganze Zahl von 0 oder mehr ein.";
-        e.schwundFeld.focus();
-        return;
-      }
-      const schwund = Number(schwundText);
-      if (schwund > e.zeile.bestand_erwartet) {
-        meldung.textContent = "Fach " + e.fachNr + ": Schwund geht höchstens bis zum erwarteten Bestand von " + e.zeile.bestand_erwartet + " Stück.";
-        e.schwundFeld.focus();
-        return;
-      }
-      const grund = SCHWUND_GRUENDE.includes(e.grundFeld.value) ? e.grundFeld.value : SCHWUND_GRUENDE[0];
-      zeilenKorrektur.push({ zeileId: e.zeile.id, bestand_ist: ist, auffuellmenge: fuell, schwund_menge: schwund, schwund_grund: grund });
+      zeilenKorrektur.push({ zeileId: e.zeile.id, bestand_ist: ist, auffuellmenge: fuell });
     }
     let bargeld = null;
     if (bargeldFeld) {

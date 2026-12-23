@@ -1,7 +1,7 @@
 // Startpunkt der App.
 
 // Muss mit VERSION in service-worker.js übereinstimmen.
-const APP_VERSION = "v37";
+const APP_VERSION = "v38";
 
 // Ergebnisse der Start-Prüfungen. Sie werden unter "Mehr" > "Einstellungen" angezeigt.
 const systemStatus = {
