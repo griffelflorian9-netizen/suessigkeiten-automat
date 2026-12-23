@@ -2170,3 +2170,34 @@ html.dunkel .saison-historie-eintrag {
 html.dunkel .saison-historie-produkt {
   border-top-color: #3a332c;
 }
+
+/* ---------- Heatmap Produkte pro Besuch (v39) ---------- */
+.heatmap-produkt-name {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  padding-right: 6px;
+}
+
+.heatmap-wertzelle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #2b2118;
+}
+
+.heatmap-stufe-3.heatmap-wertzelle,
+.heatmap-stufe-4.heatmap-wertzelle {
+  color: #ffffff;
+}
+
+html.dunkel .heatmap-wertzelle {
+  color: #f2e9df;
+}
+
+html.dunkel .heatmap-stufe-4.heatmap-wertzelle {
+  color: #12100e;
+}

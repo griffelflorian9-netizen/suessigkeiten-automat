@@ -1,6 +1,6 @@
 // Auswertungen: Umsatz, Wareneinsatz, Rohgewinn und Marge nach Monat und Jahr mit Vergleich
 // zur Vorperiode und zum Vorjahr. Dazu Bestseller, Portfolio-Analyse, Verkaufstempo,
-// Saison-Auswertung (2 Monate) mit Historie, Heatmap, Diagramme und die Warnungen zu Mindestbestand und MHD.
+// Saison-Auswertung (2 Monate) mit Historie, Heatmap (im Jahr: Produkte pro Besuch), Diagramme und die Warnungen zu Mindestbestand und MHD.
 
 let auswertungZeichenNr = 0;
 let auswertungArt = "monat";
@@ -267,6 +267,50 @@ function auswertungHeatmapKarteBauen(heatmap) {
   return karte;
 }
 
+// Karte "Heatmap: Verkaufte Produkte pro Besuch" für die Jahres-Auswertung.
+// daten ist das Ergebnis von heatmapProdukteProBesuch.
+function auswertungHeatmapProdukteKarteBauen(daten, jahrText) {
+  const karte = elementBauen("section", "karte heatmap-karte");
+  karte.appendChild(elementBauen("h2", "", "Heatmap: Verkaufte Produkte pro Besuch"));
+  karte.appendChild(elementBauen("p", "klein",
+    "Verkaufte Stück je Produkt und Besuch im Jahr " + jahrText + ". Zeilen sind Produkte, Spalten sind Besuche. " +
+    "Gezählt werden die verkauften Stück je Besuchszeitraum, nicht pro Tag. Je dunkler die Farbe, desto mehr Stück."));
+
+  if (!daten || !daten.spalten || daten.spalten.length === 0 || daten.produkte.length === 0) {
+    karte.appendChild(elementBauen("p", "hinweis", "Keine Verkäufe im Jahr " + jahrText + "."));
+    return karte;
+  }
+
+  const scroll = elementBauen("div", "heatmap-scroll");
+  const raster = elementBauen("div", "heatmap-raster");
+  raster.style.gridTemplateColumns = "8.5rem repeat(" + daten.spalten.length + ", minmax(2.6rem, 1fr))";
+  raster.appendChild(elementBauen("div", "heatmap-ecke", "Produkt"));
+  daten.spalten.forEach((sp) => {
+    const kopf = elementBauen("div", "heatmap-spaltenkopf", sp.label);
+    kopf.title = sp.titel;
+    raster.appendChild(kopf);
+  });
+  daten.produkte.forEach((p) => {
+    const name = elementBauen("div", "heatmap-tag heatmap-produkt-name", p.name);
+    name.title = p.name + " · gesamt " + stueckFeinText(p.gesamt) + " Stück";
+    raster.appendChild(name);
+    p.werte.forEach((wert, i) => {
+      const sp = daten.spalten[i];
+      const stufe = wert <= 0 || daten.maxWert <= 0 ? 0
+        : Math.max(1, Math.min(4, Math.ceil((wert / daten.maxWert) * 4)));
+      const zelle = elementBauen("div", "heatmap-zelle heatmap-wertzelle heatmap-stufe-" + stufe,
+        wert > 0 ? stueckFeinText(wert) : "");
+      zelle.title = p.name + " · " + sp.titel + ": " + stueckFeinText(wert) + " Stück";
+      zelle.setAttribute("aria-label", p.name + " " + sp.titel + ": " + stueckFeinText(wert) + " Stück");
+      raster.appendChild(zelle);
+    });
+  });
+  scroll.appendChild(raster);
+  karte.appendChild(scroll);
+  karte.appendChild(elementBauen("p", "klein", "Farbe: 0 = kein Verkauf. Dunkler heißt: mehr verkaufte Stück. Die Zahl in der Zelle sind die verkauften Stück."));
+  return karte;
+}
+
 // Diagramme (Schritt 34, Chart.js als lokale Datei).
 // Alte Diagramme abbrechen, damit beim Neuzeichnen keine doppelten Zeichenflächen entstehen.
 function auswertungDiagrammeEntsorgen() {
@@ -367,22 +411,54 @@ function auswertungDiagrammeZeichnen(verlauf, balken) {
     }
     const balkenCanvas = document.getElementById("diagramm-produkte");
     if (balkenCanvas) {
+      // Schöneres Balkendiagramm: waagerechte, bunte Balken mit Zahl am Ende.
+      if (balkenCanvas.parentElement) {
+        balkenCanvas.parentElement.style.height = Math.max(260, balken.length * 36 + 60) + "px";
+      }
+      const farben = dunkel
+        ? ["#ff8a65", "#ffd54f", "#7bd88f", "#6fb3ec", "#c39bf0", "#f48fb1", "#4db6ac", "#bcaaa4", "#9fa8da", "#ffab91"]
+        : ["#e0551b", "#f4a300", "#2e9e4f", "#2f8fb0", "#8a5cc7", "#c2185b", "#00897b", "#6d4c41", "#3f51b5", "#d84315"];
+      const balkenFarben = balken.map((b, i) => farben[i % farben.length]);
+      const balkenTexte = balken.map((b) => stueckFeinText(b.stueck));
+      const wertePlugin = {
+        id: "balkenWerte",
+        afterDatasetsDraw: (diagramm) => {
+          const ctx = diagramm.ctx;
+          const meta = diagramm.getDatasetMeta(0);
+          ctx.save();
+          ctx.fillStyle = textFarbe;
+          ctx.font = "700 12px system-ui, sans-serif";
+          ctx.textBaseline = "middle";
+          ctx.textAlign = "left";
+          meta.data.forEach((balkenTeil, i) => {
+            ctx.fillText(balkenTexte[i] + " Stück", balkenTeil.x + 8, balkenTeil.y);
+          });
+          ctx.restore();
+        }
+      };
       auswertungDiagramme.push(new Chart(balkenCanvas, {
         type: "bar",
         data: {
           labels: balken.map((b) => b.name),
           datasets: [{ label: "Verkaufte Stück", data: balken.map((b) => b.stueck),
-            backgroundColor: dunkel ? "#6fb3ec" : "#5a97d0", borderRadius: 4 }]
+            backgroundColor: balkenFarben, hoverBackgroundColor: balkenFarben,
+            borderRadius: 8, borderSkipped: false, barPercentage: 0.72, categoryPercentage: 0.82 }]
         },
         options: {
+          indexAxis: "y",
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
+          layout: { padding: { right: 52 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (c) => " " + stueckFeinText(c.parsed.x) + " Stück verkauft" } }
+          },
           scales: {
-            x: { ticks: { color: textFarbe }, grid: { color: gitterFarbe } },
-            y: { beginAtZero: true, ticks: { color: textFarbe, precision: 0 }, grid: { color: gitterFarbe } }
+            x: { beginAtZero: true, ticks: { color: textFarbe, precision: 0 }, grid: { color: gitterFarbe } },
+            y: { ticks: { color: textFarbe, font: { weight: "600" } }, grid: { display: false } }
           }
-        }
+        },
+        plugins: [wertePlugin]
       }));
     }
   } catch (fehler) {
@@ -560,7 +636,8 @@ async function auswertungZeigen(platz, meineNr) {
   if (JSON.stringify(neueSaisonHistorie) !== JSON.stringify(Array.isArray(saisonHistorie) ? saisonHistorie : [])) {
     einstellungSchreiben("saison_historie", neueSaisonHistorie).catch(() => {});
   }
-  const heatmap = heatmapErmitteln(zeilen, heute, "monat", 12);
+  const heatmap = auswertungArt === "jahr" ? null : heatmapErmitteln(zeilen, heute, "monat", 12);
+  const heatmapProdukte = auswertungArt === "jahr" ? heatmapProdukteProBesuch(zeilen, produkte, zeitraum.von, zeitraum.bis) : null;
   const verlauf = umsatzVerlaufErmitteln(zeilen, heute, "monat", 12);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
@@ -731,7 +808,11 @@ async function auswertungZeigen(platz, meineNr) {
 
   // ----- Saison-Auswertung (2 Monate) und Heatmap (Schritt 33) -----
   platz.appendChild(auswertungSaisonKarteBauen(saison, neueSaisonHistorie));
-  platz.appendChild(auswertungHeatmapKarteBauen(heatmap));
+  if (auswertungArt === "jahr") {
+    platz.appendChild(auswertungHeatmapProdukteKarteBauen(heatmapProdukte, zeitraum.von.slice(0, 4)));
+  } else {
+    platz.appendChild(auswertungHeatmapKarteBauen(heatmap));
+  }
 
   // ----- Diagramme mit Chart.js (Schritt 34) -----
   const balken = auswertungProduktBalken(produktAuswertung);

@@ -355,7 +355,9 @@ function besuchPruefen(d) {
     }
   });
 
-  alle.push(...pruefeKassendifferenz(d.kasse.differenz, d.kasse.erwartet, d.kasse.toleranzProzent, d.kasse.toleranzEuro));
+  if (typeof d.kasse.differenz === "number") {
+    alle.push(...pruefeKassendifferenz(d.kasse.differenz, d.kasse.erwartet, d.kasse.toleranzProzent, d.kasse.toleranzEuro));
+  }
 
   // Lager (nur gefüllt, wenn die Lagerprüfung eingeschaltet ist): [{ produktName, auffuellSumme, bestand }]
   (d.lager || []).forEach((l) => {

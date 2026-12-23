@@ -1,6 +1,6 @@
 // Cockpit (Startseite).
-// Zeigt die vier Kennzahlen-Kacheln (Umsatz gesamt, Gewinn gesamt,
-// Fächer unter Mindestbestand, letzte Kassendifferenz), die Top-3-Handlungsempfehlungen,
+// Zeigt die drei Kennzahlen-Kacheln (Umsatz gesamt, Gewinn gesamt,
+// Fächer unter Mindestbestand), die Top-3-Handlungsempfehlungen,
 // den Knopf "Neuer Besuch", bei Bedarf die Backup-Erinnerung und die Warnungen
 // zu Mindestbestand und MHD.
 
@@ -68,25 +68,6 @@ async function cockpitZeigen(platz, meineNr) {
   const letzte = letzteKassendifferenz(besuche);
   const entwurf = besuche.some((b) => b.status === "Entwurf");
 
-  // ----- Kachel: letzte Kassendifferenz -----
-  let kasseWert = "–";
-  let kasseText = "Noch kein Besuch gespeichert.";
-  let kasseAuffaellig = false;
-  if (letzte) {
-    const vomText = "Besuch vom " + datumAnzeigen(datumAlsIso(new Date(letzte.datum_zeit)));
-    if (letzte.differenz === null) {
-      kasseText = vomText + " · kein Betrag gespeichert.";
-    } else {
-      kasseWert = (letzte.differenz > 0 ? "+" : "") + euroText(letzte.differenz);
-      if (letzte.erwartet === null) {
-        kasseText = vomText;
-      } else {
-        kasseAuffaellig = kassendifferenzAuffaellig(letzte.differenz, letzte.erwartet, toleranzProzent, toleranzEuro);
-        kasseText = vomText + (kasseAuffaellig ? " · außerhalb der Toleranz" : " · in Ordnung");
-      }
-    }
-  }
-
   const meldungen = warnungenErmitteln(faecher, produkte, heute);
 
   // Backup-Erinnerung und Top-3-Empfehlungen
@@ -131,13 +112,6 @@ async function cockpitZeigen(platz, meineNr) {
       : "von " + anzahlBelegt + (anzahlBelegt === 1 ? " belegtem Fach" : " belegten Fächern"),
     "#faecher",
     anzahlKnapp > 0
-  ));
-  raster.appendChild(cockpitKachelBauen(
-    "Letzte Kassendifferenz",
-    kasseWert,
-    kasseText,
-    "#protokoll",
-    kasseAuffaellig
   ));
   uebersicht.appendChild(raster);
   platz.appendChild(uebersicht);

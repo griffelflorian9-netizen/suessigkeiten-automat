@@ -1137,6 +1137,31 @@ const ANALYTICS_TESTS = [
     gleich(leer.maxWert, 0);
     gleich(leer.gesamt, 0);
   } },
+  { name: "Heatmap Produkte pro Besuch: verkaufte Stück je Produkt und Besuch im Jahr, nicht pro Tag", lauf() {
+    const produkte = [{ id: 1, name: "Gummi" }, { id: 2, name: "Schoko" }, { id: 3, name: "__TEST__" }];
+    const zeilen = [
+      { besuch_id: 10, produkt_id: 1, verkauf_berechnet: 5, zeitraum_von: "2026-03-01", zeitraum_bis: "2026-03-10" },
+      { besuch_id: 10, produkt_id: 2, verkauf_berechnet: 2, zeitraum_von: "2026-03-01", zeitraum_bis: "2026-03-10" },
+      { besuch_id: 11, produkt_id: 1, verkauf_berechnet: 9, zeitraum_von: "2026-05-01", zeitraum_bis: "2026-05-12" },
+      { besuch_id: 11, produkt_id: 2, verkauf_berechnet: 0, zeitraum_von: "2026-05-01", zeitraum_bis: "2026-05-12" },
+      { besuch_id: 12, produkt_id: 1, verkauf_berechnet: 4, zeitraum_von: "2025-12-01", zeitraum_bis: "2025-12-20" },
+      { besuch_id: 13, produkt_id: 3, verkauf_berechnet: 7, zeitraum_von: "2026-06-01", zeitraum_bis: "2026-06-05" }
+    ];
+    const h = heatmapProdukteProBesuch(zeilen, produkte, "2026-01-01", "2026-12-31");
+    gleich(h.spalten.map((s) => s.label), ["10.03.", "12.05."]);
+    gleich(h.spalten[0].titel, "Besuch am 10.03.2026 (Zeitraum 01.03.2026 – 10.03.2026)");
+    gleich(h.produkte.map((p) => p.name), ["Gummi", "Schoko"]);
+    gleich(h.produkte[0].werte, [5, 9]);
+    gleich(h.produkte[0].gesamt, 14);
+    gleich(h.produkte[1].werte, [2, 0]);
+    gleich(h.produkte[1].gesamt, 2);
+    gleich(h.maxWert, 9);
+    gleich(h.gesamt, 16);
+    const leer = heatmapProdukteProBesuch([], produkte, "2026-01-01", "2026-12-31");
+    gleich(leer.spalten, []);
+    gleich(leer.produkte, []);
+    gleich(leer.gesamt, 0);
+  } },
   { name: "Diagramm-Verlauf Wochen: Umsatz und Rohgewinn je KW, gleichmäßig auf Tage verteilt (21 € / 14 € über 7 Tage → KW 51: 18/12, KW 52: 3/2)", lauf() {
     const zeilen = [{ produkt_id: 1, verkauf_berechnet: 14, umsatz_berechnet: 21, einkaufspreis_zum_besuch: 0.5,
       zeitraum_von: "2026-12-14", zeitraum_bis: "2026-12-21" }];

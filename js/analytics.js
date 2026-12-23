@@ -1252,6 +1252,58 @@ function heatmapErmitteln(zeilen, heuteIso, art, anzahl) {
   };
 }
 
+// Heatmap für die Jahres-Auswertung: verkaufte Stück je Produkt und Besuchsperiode (nicht pro Tag).
+// zeilen: Besuchszeilen abgeschlossener Besuche; produkte: Produktliste; vonIso/bisIso: Jahr als "JJJJ-MM-TT".
+// Spalten = Besuche mit Zeitraum-Ende im Jahr, sortiert nach Datum. Zeilen = Produkte mit Verkauf über 0,
+// sortiert nach Gesamtverkauf (größter zuerst). Produkte mit "__TEST__" werden ignoriert.
+// Ergebnis: { spalten: [{ besuchId, label, titel }], produkte: [{ name, werte, gesamt }], maxWert, gesamt }
+function heatmapProdukteProBesuch(zeilen, produkte, vonIso, bisIso) {
+  const produktName = {};
+  (produkte || []).forEach((p) => { if (p && p.name !== "__TEST__") produktName[p.id] = p.name; });
+  const spaltenNachBesuch = {};
+  const werteNachProdukt = {};
+  for (const z of zeilen || []) {
+    if (!z || !z.zeitraum_von || !z.zeitraum_bis) continue;
+    if (z.zeitraum_bis < vonIso || z.zeitraum_bis > bisIso) continue;
+    if (produktName[z.produkt_id] === undefined) continue;
+    const menge = z.verkauf_berechnet;
+    if (typeof menge !== "number" || !isFinite(menge) || menge === 0) continue;
+    const schluessel = String(z.besuch_id);
+    if (!spaltenNachBesuch[schluessel]) {
+      spaltenNachBesuch[schluessel] = {
+        besuchId: z.besuch_id,
+        von: z.zeitraum_von,
+        bis: z.zeitraum_bis,
+        label: tagDeutsch(z.zeitraum_bis).slice(0, 6),
+        titel: "Besuch am " + tagDeutsch(z.zeitraum_bis) +
+          " (Zeitraum " + tagDeutsch(z.zeitraum_von) + " – " + tagDeutsch(z.zeitraum_bis) + ")"
+      };
+    }
+    if (z.zeitraum_von < spaltenNachBesuch[schluessel].von) spaltenNachBesuch[schluessel].von = z.zeitraum_von;
+    if (!werteNachProdukt[z.produkt_id]) werteNachProdukt[z.produkt_id] = {};
+    werteNachProdukt[z.produkt_id][schluessel] = (werteNachProdukt[z.produkt_id][schluessel] || 0) + menge;
+  }
+  const spalten = Object.values(spaltenNachBesuch).sort((a, b) =>
+    (a.bis !== b.bis ? (a.bis < b.bis ? -1 : 1) : a.besuchId - b.besuchId));
+  const produktListe = [];
+  Object.keys(werteNachProdukt).forEach((id) => {
+    const werte = spalten.map((s) => aufStellenRunden(werteNachProdukt[id][String(s.besuchId)] || 0, 2));
+    const gesamt = aufStellenRunden(werte.reduce((a, w) => a + w, 0), 2);
+    if (gesamt <= 0) return;
+    produktListe.push({ name: produktName[id], werte: werte, gesamt: gesamt });
+  });
+  produktListe.sort((a, b) => (b.gesamt !== a.gesamt ? b.gesamt - a.gesamt : a.name.localeCompare(b.name, "de")));
+  let maxWert = 0;
+  let gesamt = 0;
+  produktListe.forEach((p) => {
+    p.werte.forEach((w) => {
+      if (w > maxWert) maxWert = w;
+      gesamt += w;
+    });
+  });
+  return { spalten: spalten, produkte: produktListe, maxWert: maxWert, gesamt: aufStellenRunden(gesamt, 2) };
+}
+
 // Verlauf für das Liniendiagramm (Schritt 34): Umsatz und Rohgewinn je Kalenderwoche oder Kalendermonat.
 // art "woche": letzte "anzahl" Wochen (Standard 12), Montag bis Sonntag.
 // art "monat": letzte "anzahl" Monate (Standard 12).

@@ -136,9 +136,11 @@ async function protokollListeZeigen() {
     zeile1.appendChild(elementBauen("span", "", "Verkauf: " + summen.verkaufStueck + " Stück · " + euroText(summen.umsatz)));
     eintrag.appendChild(zeile1);
 
-    const zeile2 = elementBauen("div", "protokoll-zeile");
-    zeile2.appendChild(elementBauen("span", "klein", "Kassendifferenz: " + protokollDifferenzText(b.kassendifferenz)));
-    eintrag.appendChild(zeile2);
+    if (typeof b.kassendifferenz === "number") {
+      const zeile2 = elementBauen("div", "protokoll-zeile");
+      zeile2.appendChild(elementBauen("span", "klein", "Kassendifferenz: " + protokollDifferenzText(b.kassendifferenz)));
+      eintrag.appendChild(zeile2);
+    }
 
     eintrag.addEventListener("click", () => protokollDetailZeigen(b.id));
     liste.appendChild(eintrag);
@@ -301,7 +303,7 @@ async function protokollDetailZeigen(besuchId) {
     aktionKarte.appendChild(elementBauen("h2", "", "Aktionen"));
 
     aktionKarte.appendChild(elementBauen("p", "klein",
-      "Korrigieren: Du kannst gezählten Bestand, Auffüllung, entnommenes Bargeld und Notiz ändern. " +
+      "Korrigieren: Du kannst gezählten Bestand, Auffüllung und Notiz ändern. " +
       "Die App rechnet den Besuch neu. Ändert sich dadurch der Bestand nach dem Besuch, rechnet sie auch alle Folgebesuche neu. " +
       "Für jede Korrektur ist eine Begründung nötig."));
     const korrigieren = elementBauen("button", "knopf knopf-hell", "Besuch korrigieren");
@@ -764,27 +766,16 @@ async function protokollKorrekturZeigen(besuchId) {
   if (zeilen.length === 0) faecherKarte.appendChild(elementBauen("p", "klein", "Zu diesem Besuch sind keine Fächer gespeichert."));
   platz.appendChild(faecherKarte);
 
-  // ----- Kasse und Notiz -----
-  const kasseKarte = elementBauen("section", "karte");
-  kasseKarte.appendChild(elementBauen("h2", "", "Kasse und Notiz"));
-  let bargeldFeld = null;
-  if (typeof besuch.bargeld_entnommen === "number") {
-    bargeldFeld = elementBauen("input", "eingabe");
-    bargeldFeld.type = "text";
-    bargeldFeld.inputMode = "decimal";
-    bargeldFeld.autocomplete = "off";
-    bargeldFeld.value = besuchBetragAlsText(besuch.bargeld_entnommen);
-    bargeldFeld.setAttribute("aria-label", "Entnommenes Bargeld");
-    kasseKarte.appendChild(feldBauen("Entnommenes Bargeld (€)", bargeldFeld,
-      "Erwartet und Kassendifferenz rechnet die App beim Speichern neu."));
-  }
+  // ----- Notiz (keine Eingabe von entnommenem Bargeld mehr) -----
+  const notizKarte = elementBauen("section", "karte");
+  notizKarte.appendChild(elementBauen("h2", "", "Notiz"));
   const notizFeld = elementBauen("textarea", "eingabe");
   notizFeld.rows = 2;
   notizFeld.maxLength = 500;
   notizFeld.value = besuch.notiz || "";
   notizFeld.setAttribute("aria-label", "Notiz zum Besuch");
-  kasseKarte.appendChild(feldBauen("Notiz zum Besuch (freiwillig)", notizFeld));
-  platz.appendChild(kasseKarte);
+  notizKarte.appendChild(feldBauen("Notiz zum Besuch (freiwillig)", notizFeld));
+  platz.appendChild(notizKarte);
 
   // ----- Begründung -----
   const bgrKarte = elementBauen("section", "karte");
@@ -794,7 +785,7 @@ async function protokollKorrekturZeigen(besuchId) {
   bgrFeld.maxLength = 300;
   bgrFeld.setAttribute("aria-label", "Begründung der Korrektur");
   bgrKarte.appendChild(feldBauen("Warum korrigierst du diesen Besuch?", bgrFeld,
-    "Pflicht. Zum Beispiel: Zählfehler bei Fach 2, Auffüllung vergessen, Bargeld falsch gezählt."));
+    "Pflicht. Zum Beispiel: Zählfehler bei Fach 2, Auffüllung vergessen."));
   platz.appendChild(bgrKarte);
 
   const meldung = elementBauen("p", "meldung");
@@ -835,15 +826,6 @@ async function protokollKorrekturZeigen(besuchId) {
       }
       zeilenKorrektur.push({ zeileId: e.zeile.id, bestand_ist: ist, auffuellmenge: fuell });
     }
-    let bargeld = null;
-    if (bargeldFeld) {
-      bargeld = zahlAusText(bargeldFeld.value.trim(), 2);
-      if (bargeld === null || !isFinite(bargeld) || bargeld < 0 || bargeld > 99999) {
-        meldung.textContent = "Bitte gib beim entnommenen Bargeld einen Betrag in Euro ein, z. B. 12,40 (höchstens 2 Nachkommastellen).";
-        bargeldFeld.focus();
-        return;
-      }
-    }
     const begruendung = bgrFeld.value.trim();
     if (begruendung === "") {
       meldung.textContent = "Bitte gib eine Begründung ein: Warum korrigierst du diesen Besuch?";
@@ -854,7 +836,6 @@ async function protokollKorrekturZeigen(besuchId) {
     try {
       const ergebnis = await protokollBesuchKorrigieren(besuch.id, {
         zeilen: zeilenKorrektur,
-        bargeld_entnommen: bargeld,
         notiz: notizFeld.value.trim()
       }, begruendung);
       protokollDetailMeldung = "Der Besuch wurde korrigiert. ✅ " + (ergebnis.geaenderteFolge > 0
