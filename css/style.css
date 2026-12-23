@@ -2201,3 +2201,74 @@ html.dunkel .heatmap-wertzelle {
 html.dunkel .heatmap-stufe-4.heatmap-wertzelle {
   color: #12100e;
 }
+
+/* ---------- Bestseller je Monat (v40) ---------- */
+.monats-bestseller-liste {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.monats-bestseller-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #efe6da;
+}
+
+.monats-bestseller-eintrag:last-child {
+  border-bottom: none;
+}
+
+.monats-bestseller-monat {
+  flex: 0 0 8.5rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #6b5a48;
+}
+
+.monats-bestseller-produkt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.monats-bestseller-medaille {
+  font-size: 1.05rem;
+}
+
+.monats-bestseller-wert {
+  flex: none;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: #b3261e;
+  white-space: nowrap;
+}
+
+.monats-bestseller-leer .monats-bestseller-produkt,
+.monats-bestseller-keine {
+  color: #8a7c6c;
+  font-weight: 500;
+}
+
+html.dunkel .monats-bestseller-monat {
+  color: #c9bba8;
+}
+
+html.dunkel .monats-bestseller-eintrag {
+  border-bottom-color: #3a332c;
+}
+
+html.dunkel .monats-bestseller-wert {
+  color: #ff8a80;
+}
+
+html.dunkel .monats-bestseller-leer .monats-bestseller-produkt,
+html.dunkel .monats-bestseller-keine {
+  color: #9a8c7c;
+}

@@ -1,6 +1,6 @@
 // Auswertungen: Umsatz, Wareneinsatz, Rohgewinn und Marge nach Monat und Jahr mit Vergleich
 // zur Vorperiode und zum Vorjahr. Dazu Bestseller, Portfolio-Analyse, Verkaufstempo,
-// Saison-Auswertung (2 Monate) mit Historie, Heatmap (im Jahr: Produkte pro Besuch), Diagramme und die Warnungen zu Mindestbestand und MHD.
+// Saison-Auswertung (2 Monate) mit Historie, Bestseller je Monat, Diagramme und die Warnungen zu Mindestbestand und MHD.
 
 let auswertungZeichenNr = 0;
 let auswertungArt = "monat";
@@ -223,6 +223,38 @@ function auswertungSaisonKarteBauen(saison, historie) {
   return karte;
 }
 
+// Karte "Bestseller je Monat": zeigt für jeden Monat des Jahres das meistverkaufte Produkt.
+// daten ist das Ergebnis von bestsellerProMonatErmitteln.
+function auswertungBestsellerProMonatKarteBauen(daten, jahrText) {
+  const karte = elementBauen("section", "karte monats-bestseller-karte");
+  karte.appendChild(elementBauen("h2", "", "🏆 Bestseller je Monat"));
+  karte.appendChild(elementBauen("p", "klein",
+    "Das meistverkaufte Produkt in jedem Monat des Jahres " + jahrText + ". Der Verkauf wird gleichmäßig auf die Tage verteilt."));
+  if (!daten || !daten.monate || daten.monate.length === 0 || !daten.monate.some((m) => m.bestseller)) {
+    karte.appendChild(elementBauen("p", "hinweis", "Keine Verkäufe im Jahr " + jahrText + "."));
+    return karte;
+  }
+  const liste = elementBauen("ul", "monats-bestseller-liste");
+  daten.monate.forEach((m) => {
+    const eintrag = elementBauen("li", "monats-bestseller-eintrag" + (m.bestseller ? "" : " monats-bestseller-leer"));
+    eintrag.appendChild(elementBauen("span", "monats-bestseller-monat", m.name));
+    if (m.bestseller) {
+      const produkt = elementBauen("span", "monats-bestseller-produkt");
+      produkt.appendChild(elementBauen("span", "monats-bestseller-medaille", "🥇"));
+      produkt.appendChild(elementBauen("span", "", m.bestseller.name));
+      eintrag.appendChild(produkt);
+      eintrag.appendChild(elementBauen("span", "monats-bestseller-wert", stueckFeinText(m.bestseller.stueck)));
+    } else {
+      eintrag.appendChild(elementBauen("span", "monats-bestseller-produkt monats-bestseller-keine", "– keine Verkäufe"));
+    }
+    liste.appendChild(eintrag);
+  });
+  karte.appendChild(liste);
+  karte.appendChild(elementBauen("p", "klein",
+    "Die Stückzahl ist der geschätzte Verkauf im Monat, gleichmäßig auf die Tage zwischen zwei Besuchen verteilt."));
+  return karte;
+}
+
 // Karte "Heatmap" (Schritt 33, Spezifikation 9.6). heatmap ist das Ergebnis von heatmapErmitteln.
 function auswertungHeatmapKarteBauen(heatmap) {
   const karte = elementBauen("section", "karte heatmap-karte");
@@ -292,7 +324,7 @@ function auswertungHeatmapProdukteKarteBauen(daten, jahrText) {
   });
   daten.produkte.forEach((p) => {
     const name = elementBauen("div", "heatmap-tag heatmap-produkt-name", p.name);
-    name.title = p.name + " · gesamt " + stueckFeinText(p.gesamt) + " Stück";
+    name.title = p.name + " · gesamt " + stueckFeinText(p.gesamt);
     raster.appendChild(name);
     p.werte.forEach((wert, i) => {
       const sp = daten.spalten[i];
@@ -300,8 +332,8 @@ function auswertungHeatmapProdukteKarteBauen(daten, jahrText) {
         : Math.max(1, Math.min(4, Math.ceil((wert / daten.maxWert) * 4)));
       const zelle = elementBauen("div", "heatmap-zelle heatmap-wertzelle heatmap-stufe-" + stufe,
         wert > 0 ? stueckFeinText(wert) : "");
-      zelle.title = p.name + " · " + sp.titel + ": " + stueckFeinText(wert) + " Stück";
-      zelle.setAttribute("aria-label", p.name + " " + sp.titel + ": " + stueckFeinText(wert) + " Stück");
+      zelle.title = p.name + " · " + sp.titel + ": " + stueckFeinText(wert);
+      zelle.setAttribute("aria-label", p.name + " " + sp.titel + ": " + stueckFeinText(wert));
       raster.appendChild(zelle);
     });
   });
@@ -431,7 +463,7 @@ function auswertungDiagrammeZeichnen(verlauf, balken) {
           ctx.textBaseline = "middle";
           ctx.textAlign = "left";
           meta.data.forEach((balkenTeil, i) => {
-            ctx.fillText(balkenTexte[i] + " Stück", balkenTeil.x + 8, balkenTeil.y);
+            ctx.fillText(balkenTexte[i], balkenTeil.x + 8, balkenTeil.y);
           });
           ctx.restore();
         }
@@ -451,7 +483,7 @@ function auswertungDiagrammeZeichnen(verlauf, balken) {
           layout: { padding: { right: 52 } },
           plugins: {
             legend: { display: false },
-            tooltip: { callbacks: { label: (c) => " " + stueckFeinText(c.parsed.x) + " Stück verkauft" } }
+            tooltip: { callbacks: { label: (c) => " " + stueckFeinText(c.parsed.x) + " verkauft" } }
           },
           scales: {
             x: { beginAtZero: true, ticks: { color: textFarbe, precision: 0 }, grid: { color: gitterFarbe } },
@@ -636,8 +668,9 @@ async function auswertungZeigen(platz, meineNr) {
   if (JSON.stringify(neueSaisonHistorie) !== JSON.stringify(Array.isArray(saisonHistorie) ? saisonHistorie : [])) {
     einstellungSchreiben("saison_historie", neueSaisonHistorie).catch(() => {});
   }
-  const heatmap = auswertungArt === "jahr" ? null : heatmapErmitteln(zeilen, heute, "monat", 12);
-  const heatmapProdukte = auswertungArt === "jahr" ? heatmapProdukteProBesuch(zeilen, produkte, zeitraum.von, zeitraum.bis) : null;
+  const jahrFuerBestseller = zeitraum.von.slice(0, 4);
+  const monatsBestseller = bestsellerProMonatErmitteln(zeilen, produkte,
+    jahrFuerBestseller + "-01-01", jahrFuerBestseller + "-12-31");
   const verlauf = umsatzVerlaufErmitteln(zeilen, heute, "monat", 12);
   const naechster = nachperiodenGrenzen(auswertungArt, zeitraum.von, zeitraum.bis);
   const kannWeiter = naechster.von <= heute;
@@ -806,13 +839,9 @@ async function auswertungZeigen(platz, meineNr) {
   // ----- Verkaufstempo und Reichweite (Schritt 29) -----
   platz.appendChild(auswertungReichweiteKarteBauen(fachTempos, tempoTag));
 
-  // ----- Saison-Auswertung (2 Monate) und Heatmap (Schritt 33) -----
+  // ----- Saison-Auswertung (2 Monate) und Bestseller je Monat -----
   platz.appendChild(auswertungSaisonKarteBauen(saison, neueSaisonHistorie));
-  if (auswertungArt === "jahr") {
-    platz.appendChild(auswertungHeatmapProdukteKarteBauen(heatmapProdukte, zeitraum.von.slice(0, 4)));
-  } else {
-    platz.appendChild(auswertungHeatmapKarteBauen(heatmap));
-  }
+  platz.appendChild(auswertungBestsellerProMonatKarteBauen(monatsBestseller, jahrFuerBestseller));
 
   // ----- Diagramme mit Chart.js (Schritt 34) -----
   const balken = auswertungProduktBalken(produktAuswertung);

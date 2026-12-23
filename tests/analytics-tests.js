@@ -1137,6 +1137,29 @@ const ANALYTICS_TESTS = [
     gleich(leer.maxWert, 0);
     gleich(leer.gesamt, 0);
   } },
+  { name: "Bestseller je Monat: meistverkauftes Produkt pro Kalendermonat, gleichmäßig auf Tage verteilt", lauf() {
+    const produkte = [{ id: 1, name: "Gummi" }, { id: 2, name: "Schoko" }, { id: 3, name: "__TEST__" }];
+    const zeilen = [
+      { produkt_id: 1, verkauf_berechnet: 10, zeitraum_von: "2026-01-01", zeitraum_bis: "2026-01-10" },
+      { produkt_id: 2, verkauf_berechnet: 20, zeitraum_von: "2026-01-01", zeitraum_bis: "2026-01-10" },
+      { produkt_id: 1, verkauf_berechnet: 4, zeitraum_von: "2026-02-01", zeitraum_bis: "2026-02-04" },
+      { produkt_id: 3, verkauf_berechnet: 99, zeitraum_von: "2026-01-01", zeitraum_bis: "2026-01-31" }
+    ];
+    const b = bestsellerProMonatErmitteln(zeilen, produkte, "2026-01-01", "2026-02-28");
+    gleich(b.monate.length, 2);
+    gleich(b.monate[0].name, "Januar 2026");
+    gleich(b.monate[0].bestseller.name, "Schoko");
+    gleich(b.monate[0].bestseller.stueck, 20);
+    gleich(b.monate[0].gesamt, 30);
+    gleich(b.monate[1].name, "Februar 2026");
+    gleich(b.monate[1].bestseller.name, "Gummi");
+    gleich(b.monate[1].bestseller.stueck, 4);
+    gleich(b.monate[1].gesamt, 4);
+    const leer = bestsellerProMonatErmitteln(zeilen, produkte, "2026-03-01", "2026-03-31");
+    gleich(leer.monate.length, 1);
+    gleich(leer.monate[0].bestseller, null);
+    gleich(leer.monate[0].gesamt, 0);
+  } },
   { name: "Heatmap Produkte pro Besuch: verkaufte Stück je Produkt und Besuch im Jahr, nicht pro Tag", lauf() {
     const produkte = [{ id: 1, name: "Gummi" }, { id: 2, name: "Schoko" }, { id: 3, name: "__TEST__" }];
     const zeilen = [

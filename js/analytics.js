@@ -1252,6 +1252,62 @@ function heatmapErmitteln(zeilen, heuteIso, art, anzahl) {
   };
 }
 
+// Bestseller je Monat: Für jeden Kalendermonat von vonIso bis bisIso das Produkt mit den meisten verkauften Stück.
+// Der Verkauf wird wie in den Auswertungen gleichmäßig auf die Tage verteilt. Produkte mit "__TEST__" werden ignoriert.
+// Monate ohne Verkauf haben bestseller null. Bei gleicher Stückzahl steht das Produkt mit dem alphabetisch ersten Namen vorn.
+// Ergebnis: { monate: [{ jahr, monat, name, label, bestseller: { name, stueck } oder null, gesamt }] }
+function bestsellerProMonatErmitteln(zeilen, produkte, vonIso, bisIso) {
+  const vonJahr = Number(vonIso.slice(0, 4));
+  const vonMonat = Number(vonIso.slice(5, 7));
+  const bisJahr = Number(bisIso.slice(0, 4));
+  const bisMonat = Number(bisIso.slice(5, 7));
+  const monate = [];
+  if (!(vonJahr > 0) || !(bisJahr > 0) || !(vonMonat >= 1 && vonMonat <= 12) || !(bisMonat >= 1 && bisMonat <= 12)) {
+    return { monate: monate };
+  }
+  const produktListen = [];
+  (produkte || []).slice()
+    .filter((p) => p && p.name !== "__TEST__")
+    .sort((a, b) => a.name.localeCompare(b.name, "de"))
+    .forEach((p) => {
+      const eigeneZeilen = (zeilen || []).filter((z) => z && z.produkt_id === p.id);
+      if (eigeneZeilen.length === 0) return;
+      produktListen.push({ name: p.name, proTag: tagesVerkaeufeErmitteln(eigeneZeilen, p.id) });
+    });
+  let gesamtNr = vonJahr * 12 + (vonMonat - 1);
+  const endeNr = bisJahr * 12 + (bisMonat - 1);
+  while (gesamtNr <= endeNr) {
+    const jahr = Math.floor(gesamtNr / 12);
+    const monat = (gesamtNr % 12) + 1;
+    const letzterTag = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+    const werte = [];
+    let monatsSumme = 0;
+    produktListen.forEach((p) => {
+      let summe = 0;
+      for (let d = 1; d <= letzterTag; d++) {
+        const tag = jahr + "-" + String(monat).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+        if (p.proTag[tag]) summe += p.proTag[tag];
+      }
+      summe = aufStellenRunden(summe, 2);
+      if (summe > 0) {
+        monatsSumme += summe;
+        werte.push({ name: p.name, stueck: summe });
+      }
+    });
+    werte.sort((a, b) => (b.stueck !== a.stueck ? b.stueck - a.stueck : a.name.localeCompare(b.name, "de")));
+    monate.push({
+      jahr: jahr,
+      monat: monat,
+      name: HEATMAP_MONATE_LANG[monat - 1] + " " + jahr,
+      label: HEATMAP_MONATE_KURZ[monat - 1] + " " + String(jahr).slice(-2),
+      bestseller: werte.length > 0 ? werte[0] : null,
+      gesamt: aufStellenRunden(monatsSumme, 2)
+    });
+    gesamtNr++;
+  }
+  return { monate: monate };
+}
+
 // Heatmap für die Jahres-Auswertung: verkaufte Stück je Produkt und Besuchsperiode (nicht pro Tag).
 // zeilen: Besuchszeilen abgeschlossener Besuche; produkte: Produktliste; vonIso/bisIso: Jahr als "JJJJ-MM-TT".
 // Spalten = Besuche mit Zeitraum-Ende im Jahr, sortiert nach Datum. Zeilen = Produkte mit Verkauf über 0,
