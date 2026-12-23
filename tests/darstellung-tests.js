@@ -50,9 +50,10 @@ const DARSTELLUNG_TESTS = [
     gleich(dunkelmodusAnwenden("aus", doc), false);
     gleich(dunkelmodusAktiv(doc), false);
   } },
-  { name: "Dunkelmodus anwenden: ohne Dokument passiert nichts", lauf() {
-    gleich(dunkelmodusAnwenden(true, null), false);
-    gleich(dunkelmodusAktiv(null), false);
+  { name: "Dunkelmodus anwenden: ohne HTML-Element passiert nichts", lauf() {
+    const kaputt = {};
+    gleich(dunkelmodusAnwenden(true, kaputt), false);
+    gleich(dunkelmodusAktiv(kaputt), false);
   } },
   { name: "Dunkelmodus Standard: aus", lauf() {
     gleich(DUNKELMODUS_STANDARD, false);
