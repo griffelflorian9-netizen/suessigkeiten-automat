@@ -30,7 +30,6 @@ bildschirmRegistrieren("einstellungen", {
     haken.addEventListener("change", () => { einstellungSchreiben("lager_pruefung_aktiv", haken.checked); });
     platz.appendChild(lagerKarte);
 
-    platz.appendChild(einstellungenAbcKarte());
     platz.appendChild(einstellungenDarstellungKarte());
 
     const statusKarte = elementBauen("section", "karte");
@@ -255,70 +254,6 @@ function einstellungenBackupKarte() {
     }
   });
 
-  return karte;
-}
-
-// Karte "ABC-Analyse": Grenzen für A und B einstellen (Schritt 30).
-// A bis Prozent und B bis Prozent: ganze Zahlen von 1 bis 99, A muss kleiner als B sein.
-function einstellungenAbcKarte() {
-  const karte = elementBauen("section", "karte");
-  karte.appendChild(elementBauen("h2", "", "ABC-Analyse"));
-  karte.appendChild(elementBauen("p", "",
-    "Die ABC-Analyse ordnet deine Produkte nach Rohgewinn. A sind die stärksten Produkte, B die mittleren, C der Rest. " +
-    "Stelle hier ein, bis zu welchem kumulierten Anteil am Gesamtgewinn ein Produkt zu A oder B gehört."));
-  karte.appendChild(elementBauen("p", "klein",
-    "Die Werte gelten für die Auswertung unter „Mehr“ → „Auswertungen“."));
-
-  const aFeld = elementBauen("input", "eingabe");
-  aFeld.type = "number";
-  aFeld.min = "1";
-  aFeld.max = "99";
-  aFeld.step = "1";
-  aFeld.inputMode = "numeric";
-  aFeld.setAttribute("aria-label", "ABC-Analyse: A bis so vielen Prozent");
-  karte.appendChild(feldBauen("A bis (Prozent)", aFeld));
-
-  const bFeld = elementBauen("input", "eingabe");
-  bFeld.type = "number";
-  bFeld.min = "1";
-  bFeld.max = "99";
-  bFeld.step = "1";
-  bFeld.inputMode = "numeric";
-  bFeld.setAttribute("aria-label", "ABC-Analyse: B bis so vielen Prozent");
-  karte.appendChild(feldBauen("B bis (Prozent)", bFeld));
-
-  const status = elementBauen("p", "klein");
-  status.setAttribute("role", "status");
-  karte.appendChild(status);
-
-  function felderSetzen(grenzen) {
-    const g = abcGrenzenPruefen(grenzen);
-    if (karte.isConnected) {
-      aFeld.value = String(g[0]);
-      bFeld.value = String(g[1]);
-    }
-  }
-  einstellungLesen("abc_grenzen").then(felderSetzen).catch(() => felderSetzen([80, 95]));
-
-  function speichern() {
-    const aText = aFeld.value.trim();
-    const bText = bFeld.value.trim();
-    const a = Number(aText);
-    const b = Number(bText);
-    if (!/^\d+$/.test(aText) || !/^\d+$/.test(bText) || a < 1 || a > 99 || b < 1 || b > 99 || a >= b) {
-      status.textContent = "Bitte gib ganze Zahlen von 1 bis 99 ein. A muss kleiner als B sein.";
-      einstellungLesen("abc_grenzen").then(felderSetzen).catch(() => felderSetzen([80, 95]));
-      return;
-    }
-    status.textContent = "";
-    einstellungSchreiben("abc_grenzen", [a, b]).then(() => {
-      if (karte.isConnected) status.textContent = "ABC-Grenzen gespeichert. ✅";
-    }).catch((fehler) => {
-      if (karte.isConnected) status.textContent = "Speichern fehlgeschlagen: " + fehler.message;
-    });
-  }
-  aFeld.addEventListener("change", speichern);
-  bFeld.addEventListener("change", speichern);
   return karte;
 }
 

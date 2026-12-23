@@ -43,7 +43,6 @@ const STANDARD_EINSTELLUNGEN = {
   backup_erinnerung_besuche: 3,
   backup_erinnerung_tage: 30,
   letztes_backup_datum: null,
-  abc_grenzen: [80, 95],
   sicherheitsfaktor: 1.2,
   zielreichweite_tage: 14,
   kassentoleranz_prozent: 5,

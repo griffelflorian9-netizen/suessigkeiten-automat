@@ -1390,14 +1390,14 @@ textarea.eingabe {
   overflow-wrap: anywhere;
 }
 
-/* ---------- ABC-Analyse (Schritt 30) ---------- */
-.abc-liste {
+/* ---------- Portfolio-Analyse ---------- */
+.portfolio-liste {
   list-style: none;
   margin: 0 0 12px;
   padding: 0;
 }
 
-.abc-eintrag {
+.portfolio-eintrag {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1405,42 +1405,42 @@ textarea.eingabe {
   border-bottom: 1px solid #efe6da;
 }
 
-.abc-eintrag:last-child {
+.portfolio-eintrag:last-child {
   border-bottom: none;
 }
 
-.abc-mitte {
+.portfolio-mitte {
   flex: 1;
   min-width: 0;
 }
 
-.abc-name {
+.portfolio-name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.abc-klasse {
+.portfolio-klasse {
   flex: none;
-  width: 34px;
-  height: 34px;
+  padding: 4px 10px;
   border-radius: 10px;
   font-weight: 700;
-  font-size: 1.05rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  font-size: 0.85rem;
   color: #ffffff;
 }
 
-.abc-klasse.abc-a {
+.portfolio-klasse.portfolio-star {
   background: #2e7d32;
 }
 
-.abc-klasse.abc-b {
+.portfolio-klasse.portfolio-melkkuh {
+  background: #1f6f8b;
+}
+
+.portfolio-klasse.portfolio-fragezeichen {
   background: #b26a00;
 }
 
-.abc-klasse.abc-c {
+.portfolio-klasse.portfolio-sorgenkind {
   background: #6b5a48;
 }
 
@@ -1818,7 +1818,7 @@ html.dunkel .kasse-posten li,
 html.dunkel .auswertung-zeile,
 html.dunkel .rang-eintrag,
 html.dunkel .marge-eintrag,
-html.dunkel .abc-eintrag,
+html.dunkel .portfolio-eintrag,
 html.dunkel .saison-eintrag {
   border-bottom-color: #3a332c;
 }

@@ -63,47 +63,44 @@ function auswertungRangfolgeBauen(titel, liste, wertText) {
   return block;
 }
 
-// Karte "ABC-Analyse" für den gewählten Zeitraum (Schritt 30, Spezifikation 9.4).
-// abc ist das Ergebnis von abcAnalyse.
-function auswertungAbcKarteBauen(abc, vorhanden) {
+// Karte "Portfolio-Analyse" für den gewählten Zeitraum.
+// portfolio ist das Ergebnis von portfolioAnalyse.
+function auswertungPortfolioKarteBauen(portfolio, vorhanden) {
   const karte = elementBauen("section", "karte");
-  karte.appendChild(elementBauen("h2", "", "ABC-Analyse"));
-  if (!vorhanden || abc.produkte.length === 0) {
+  karte.appendChild(elementBauen("h2", "", "Portfolio-Analyse"));
+  if (!vorhanden || portfolio.produkte.length === 0) {
     karte.appendChild(elementBauen("p", "hinweis", vorhanden
       ? "Noch keine Produkte angelegt."
       : "Für diesen Zeitraum gibt es keine abgeschlossenen Besuche."));
     return karte;
   }
   karte.appendChild(elementBauen("p", "klein",
-    "Produkte nach Rohgewinn sortiert. Der kumulierte Anteil zeigt, wie viel vom Gesamtgewinn bis zu diesem " +
-    "Produkt zusammenkommt. A bis " + abc.grenzeA + " %, B bis " + abc.grenzeB + " %, C = Rest. " +
-    "Die Grenzen stellst du unter „Mehr“ → „Einstellungen“ ein."));
-  if (abc.gesamtGewinn <= 0) {
-    karte.appendChild(elementBauen("p", "hinweis",
-      "Kein positiver Rohgewinn in diesem Zeitraum. Die ABC-Analyse ist deshalb nicht berechenbar."));
-    return karte;
-  }
+    "Die Portfolio-Analyse ordnet deine Produkte nach Menge und Rohgewinn. Die Trennlinie ist der Durchschnitt " +
+    "aller Produkte. Star: viel verkauft und viel Gewinn. Melkkuh: viel verkauft, wenig Gewinn. " +
+    "Fragezeichen: wenig verkauft, viel Gewinn. Sorgenkind: wenig verkauft, wenig Gewinn."));
 
-  const anzahl = { A: 0, B: 0, C: 0 };
-  abc.produkte.forEach((p) => { anzahl[p.klasse] += 1; });
+  const anzahl = { star: 0, melkkuh: 0, fragezeichen: 0, sorgenkind: 0 };
+  portfolio.produkte.forEach((p) => { anzahl[p.klasse] += 1; });
   karte.appendChild(elementBauen("p", "klein",
-    "Gesamtgewinn (nur positive Rohgewinne): " + euroText(abc.gesamtGewinn) + " · A: " + anzahl.A +
-    " · B: " + anzahl.B + " · C: " + anzahl.C));
+    "Durchschnitt: " + stueckFeinText(portfolio.mittelMenge) + " und " + euroText(portfolio.mittelGewinn) +
+    " Rohgewinn · Star: " + anzahl.star + " · Melkkuh: " + anzahl.melkkuh +
+    " · Fragezeichen: " + anzahl.fragezeichen + " · Sorgenkind: " + anzahl.sorgenkind));
 
-  const liste = elementBauen("ol", "abc-liste");
-  abc.produkte.forEach((p, index) => {
-    const eintrag = elementBauen("li", "abc-eintrag");
+  const liste = elementBauen("ol", "portfolio-liste");
+  portfolio.produkte.forEach((p, index) => {
+    const eintrag = elementBauen("li", "portfolio-eintrag");
     eintrag.appendChild(elementBauen("span", "rang-nr", String(index + 1)));
-    const mitte = elementBauen("div", "abc-mitte");
-    mitte.appendChild(elementBauen("div", "abc-name", p.name));
+    const mitte = elementBauen("div", "portfolio-mitte");
+    mitte.appendChild(elementBauen("div", "portfolio-name", p.name));
     mitte.appendChild(elementBauen("div", "klein",
-      "Rohgewinn " + euroText(p.rohgewinn) + " · kumuliert " + prozentText(p.anteil)));
+      "Verkauft: " + stueckFeinText(p.stueck) + " · Rohgewinn " + euroText(p.rohgewinn)));
     eintrag.appendChild(mitte);
-    eintrag.appendChild(elementBauen("span", "abc-klasse abc-" + p.klasse.toLowerCase(), p.klasse));
+    eintrag.appendChild(elementBauen("span", "portfolio-klasse portfolio-" + p.klasse, p.klasseName));
     liste.appendChild(eintrag);
   });
   karte.appendChild(liste);
-  karte.appendChild(elementBauen("p", "klein", "Produkte mit Rohgewinn 0 oder Verlust zählen als C."));
+  karte.appendChild(elementBauen("p", "klein", "Produkte mit 0 Stück oder 0 € Rohgewinn liegen immer in einem " +
+    "niedrigen Feld."));
   return karte;
 }
 
@@ -479,7 +476,6 @@ async function auswertungZeigen(platz, meineNr) {
   let alleZeilen;
   let schwundRoh;
   let lagerDaten;
-  let abcGrenzen;
   try {
     faecher = await db.faecher.toArray();
     produkte = await db.produkte.toArray();
@@ -487,7 +483,6 @@ async function auswertungZeigen(platz, meineNr) {
     alleZeilen = await db.besuchszeilen.toArray();
     schwundRoh = await db.schwund.toArray();
     lagerDaten = await lagerDatenLaden();
-    abcGrenzen = await einstellungLesen("abc_grenzen");
   } catch (fehler) {
     if (meineNr !== auswertungZeichenNr) return;
     platz.textContent = "";
@@ -531,7 +526,7 @@ async function auswertungZeigen(platz, meineNr) {
   const auswertung = auswertungBerechnen(zeilen, schwund, auswertungArt, zeitraum.von, zeitraum.bis);
   const kennzahlen = auswertung.kennzahlen;
   const produktAuswertung = produktauswertungImZeitraum(zeilen, produkte, faecher, zeitraum.von, zeitraum.bis);
-  const abc = abcAnalyse(produktAuswertung.werte, abcGrenzen);
+  const portfolio = portfolioAnalyse(produktAuswertung.werte);
   // Stichtag für das Verkaufstempo: heute, wenn der Zeitraum heute enthält, sonst das Ende des Zeitraums.
   const tempoTag = (heute >= zeitraum.von && heute <= zeitraum.bis) ? heute : zeitraum.bis;
   const fachTempos = fachReichweiten(zeilen, produkte, faecher, tempoTag, 28);
@@ -702,8 +697,8 @@ async function auswertungZeigen(platz, meineNr) {
     platz.appendChild(produktKarte);
   });
 
-  // ----- ABC-Analyse (Schritt 30) -----
-  platz.appendChild(auswertungAbcKarteBauen(abc, kennzahlen.vorhanden));
+  // ----- Portfolio-Analyse -----
+  platz.appendChild(auswertungPortfolioKarteBauen(portfolio, kennzahlen.vorhanden));
 
   // ----- Verkaufstempo und Reichweite (Schritt 29) -----
   platz.appendChild(auswertungReichweiteKarteBauen(fachTempos, tempoTag));
